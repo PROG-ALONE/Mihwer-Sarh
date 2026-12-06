@@ -1,9 +1,9 @@
 "use strict";
 
-const { SarhIdentityProvider } = require("../_lib/identity");
+const { MihwarAuthIdentityProvider } = require("../_lib/identity");
 const { createAttachmentHandler } = require("../_lib/mihwar-attachments");
 
-const handlerPromise = createAttachmentHandler({ provider: new SarhIdentityProvider() });
+const handlerPromise = createAttachmentHandler({ provider: new MihwarAuthIdentityProvider() });
 
 module.exports = async function handler(request, response) {
   const routeHandler = await handlerPromise;

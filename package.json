@@ -5,15 +5,29 @@
   "description": "Mihwar journey application and secure persistence foundation",
   "scripts": {
     "build": "node scripts/prepare-static-assets.cjs",
-    "test": "node --test *.test.cjs api/*.test.cjs frontend/*.test.cjs",
+    "test": "node --test *.test.cjs api/*.test.cjs frontend/*.test.cjs scripts/*.test.cjs",
     "test:backend": "NODE_ENV=test node --test api/*.test.cjs",
     "test:integration": "node --test frontend/server.integration.test.cjs",
     "test:api:local": "node scripts/test-local-api-integrations.cjs",
     "test:storage:local": "node --test api/attachments.local.integration.test.cjs",
     "test:db": "node scripts/test-isolated-pgtap.cjs",
-    "check:backend": "node --check api/_lib/identity.js && node --check api/_lib/mihwar-data.js && node --check api/_lib/mihwar-attachments.js && node --check api/_lib/access.js && node --check 'api/v1/[resource].js' && node --check api/v1/attachments.js && node --check api/v1/access.js"
+    "start:personal": "node scripts/local-personal-server.cjs",
+    "check:backend": "node --check api/_lib/identity.js && node --check api/_lib/mihwar-data.js && node --check api/_lib/mihwar-attachments.js && node --check api/_lib/access.js && node --check 'api/v1/[resource].js' && node --check api/v1/attachments.js && node --check api/v1/access.js && node --check api/v1/auth-config.js && node --check frontend/auth.js",
+    "typecheck": "tsc --noEmit",
+    "dev:new": "vite --host 127.0.0.1 --port 4192",
+    "build:new": "vite build",
+    "test:unit": "vitest run tests/unit",
+    "test:phase-b:integration": "vitest run tests/integration"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
     "adhan": "4.4.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^4.1.12"
   }
 }

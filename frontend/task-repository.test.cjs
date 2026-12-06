@@ -40,6 +40,22 @@ test("repository lists tasks from the journey source and excludes archived rows"
   assert.deepEqual(tasks.map(task => task.id), [taskId]);
 });
 
+test("repository can list archived tasks from the owner-scoped archive view", async () => {
+  let options;
+  const archivedId = "00000000-0000-4000-8000-000000000022";
+  const archived = taskRow({ id: archivedId, status: "archived", deleted_at: "2026-11-20T08:00:00Z" });
+  const repository = createTaskRepository({
+    async request(_resource, requestOptions) {
+      options = requestOptions;
+      return [archived, taskRow()];
+    }
+  });
+  const tasks = await repository.list(journeyId, { includeArchived: true });
+  assert.equal(options.query.include_archived, "true");
+  assert.deepEqual(tasks.map(task => task.id), [archivedId]);
+  assert.equal(tasks[0].status, "archived");
+});
+
 test("create validates fields and maps only a confirmed server representation", async () => {
   let requestOptions;
   const repository = createTaskRepository({
@@ -67,6 +83,30 @@ test("create validates fields and maps only a confirmed server representation", 
   });
   assert.equal(created.id, taskId);
   await assert.rejects(repository.create(journeyId, { title: "bad date", startDate: "2026-02-31" }), /invalid_task_input/);
+});
+
+test("empty task windows remain empty and unconfirmed or failed creates never report success", async () => {
+  const emptyRepository = createTaskRepository({
+    async request(resource, options) {
+      if (resource === "tasks" && (options.method || "GET") === "GET") return [];
+      if (resource === "tasks" && options.method === "POST") return [];
+      throw new Error("unexpected_request");
+    }
+  });
+  assert.deepEqual(await emptyRepository.list(journeyId, {
+    fromDate: "2026-11-20", toDate: "2026-11-20"
+  }), []);
+  await assert.rejects(
+    emptyRepository.create(journeyId, { title: "Unconfirmed", startDate: "2026-11-20" }),
+    /task_create_not_confirmed/
+  );
+  const failedRepository = createTaskRepository({
+    async request() { throw Object.assign(new Error("offline"), { status: 0, code: "network_error" }); }
+  });
+  await assert.rejects(
+    failedRepository.create(journeyId, { title: "Offline", startDate: "2026-11-20" }),
+    error => error.code === "network_error"
+  );
 });
 
 test("get-by-id uses the source table and returns null for missing tasks", async () => {
@@ -99,6 +139,30 @@ test("updates use optimistic version checks and map the returned row", async () 
   await repository.update(current, { priority: 3 });
   assert.deepEqual(options.body, { priority: 3 });
   await assert.rejects(repository.update(current, { priority: "unknown" }), /invalid_task_priority/);
+});
+
+test("archive and restore updates toggle lifecycle fields with optimistic versions", async () => {
+  const requests = [];
+  const repository = createTaskRepository({
+    async request(_resource, options) {
+      requests.push(options);
+      return [taskRow({
+        status: options.body.status,
+        deleted_at: options.body.deleted_at,
+        version: options.expectedVersion + 1
+      })];
+    }
+  });
+  const active = mapTask(taskRow());
+  const archived = await repository.update(active, { status: "archived" });
+  assert.equal(archived.status, "archived");
+  assert.equal(requests[0].expectedVersion, 1);
+  assert.equal(requests[0].body.status, "archived");
+  assert.ok(requests[0].body.deleted_at);
+  const restored = await repository.update(archived, { status: "active" });
+  assert.equal(restored.status, "active");
+  assert.equal(requests[1].expectedVersion, 2);
+  assert.deepEqual(requests[1].body, { status: "active", deleted_at: null });
 });
 
 test("timeline projection retains the original task id and does not create stored copies", () => {

@@ -9,6 +9,7 @@ const { join } = require("node:path");
 const {
   IdentityError,
   SarhIdentityProvider,
+  MihwarAuthIdentityProvider,
   createTestIdentityProvider,
   getAuthenticatedUser,
   requirePermission,
@@ -34,13 +35,130 @@ function jsonResponse(value, status = 200) {
   });
 }
 
-test("Sarh identity adapter fails closed until an approved contract exists", async () => {
-  const provider = new SarhIdentityProvider();
+test("Sarh identity adapter fails closed without Mihwar Auth configuration", async () => {
+  const provider = new SarhIdentityProvider({ env: {} });
   await assert.rejects(provider.verifyIdentity("anything"), (error) =>
     error instanceof IdentityError &&
-    error.code === "sarh_identity_contract_unavailable" &&
+    error.code === "identity_provider_unavailable" &&
     error.status === 503
   );
+});
+
+test("Mihwar Supabase Auth verifies bearer sessions server-side and requires verified email or phone", async () => {
+  const requests = [];
+  const provider = new MihwarAuthIdentityProvider({
+    env: {
+      MIHWAR_SUPABASE_URL: "https://mihwer-project.supabase.co",
+      MIHWAR_SUPABASE_ANON_KEY: "public-anon-key"
+    },
+    fetchImpl: async (url, options) => {
+      const requestUrl = new URL(url);
+      requests.push({ url: requestUrl, headers: options.headers });
+      if (requestUrl.pathname.endsWith("/get_own_access_status")) return jsonResponse({ status: "trial_active" });
+      return jsonResponse({
+        id: userA,
+        email: "person@example.test",
+        email_confirmed_at: "2026-11-23T12:00:00Z"
+      });
+    }
+  });
+  const identity = await provider.verifyIdentity("verified-access-token");
+  assert.equal(requests[0].url.href, "https://mihwer-project.supabase.co/auth/v1/user");
+  assert.equal(requests[0].headers.apikey, "public-anon-key");
+  assert.equal(requests[0].headers.authorization, "Bearer verified-access-token");
+  assert.equal(requests[1].url.pathname, "/rest/v1/rpc/get_own_access_status");
+  assert.equal(requests[1].headers.authorization, "Bearer verified-access-token");
+  assert.equal(identity.issuer, "https://mihwer-project.supabase.co/auth/v1");
+  assert.equal(identity.subject, userA);
+  assert.equal(identity.mihwarUserId, userA);
+  assert.equal(identity.databaseAccessToken, "verified-access-token");
+
+  const unconfirmed = new MihwarAuthIdentityProvider({
+    env: {
+      MIHWAR_SUPABASE_URL: "https://mihwer-project.supabase.co",
+      MIHWAR_SUPABASE_ANON_KEY: "public-anon-key"
+    },
+    fetchImpl: async () => jsonResponse({
+      id: userA,
+      email: "person@example.test",
+      email_confirmed_at: null
+    })
+  });
+  await assert.rejects(unconfirmed.verifyIdentity("unconfirmed-token"), error =>
+    error.code === "identity_verification_required" && error.status === 403);
+
+  const phoneVerified = new MihwarAuthIdentityProvider({
+    env: {
+      MIHWAR_SUPABASE_URL: "https://mihwer-project.supabase.co",
+      MIHWAR_SUPABASE_ANON_KEY: "public-anon-key"
+    },
+    fetchImpl: async url => new URL(url).pathname.endsWith("/get_own_access_status")
+      ? jsonResponse({ status: "trial_active" })
+      : jsonResponse({
+        id: userA,
+        email: null,
+        phone: "+966500000000",
+        email_confirmed_at: null,
+        phone_confirmed_at: "2026-11-23T12:00:00Z"
+      })
+  });
+  assert.equal((await phoneVerified.verifyIdentity("phone-token")).subject, userA);
+});
+
+test("standalone access permissions come from the server and fail closed on invalid status", async () => {
+  const env = {
+    MIHWAR_SUPABASE_URL: "https://mihwer-project.supabase.co",
+    MIHWAR_SUPABASE_ANON_KEY: "public-anon-key"
+  };
+  for (const [status, canWrite] of [
+    ["trial_not_started", false], ["trial_active", true], ["trial_expired", false],
+    ["activated", true], ["suspended", false]
+  ]) {
+    const provider = new MihwarAuthIdentityProvider({
+      env,
+      fetchImpl: async url => new URL(url).pathname === "/auth/v1/user"
+        ? jsonResponse({ id: userA, email_confirmed_at: "2026-11-23T12:00:00Z" })
+        : jsonResponse({ status })
+    });
+    const identity = await provider.verifyIdentity("verified-access-token");
+    assert.equal(identity.permissions.includes("data:write"), canWrite, status);
+    assert.ok(identity.permissions.includes("data:read"));
+    assert.ok(identity.permissions.includes("access:manage"));
+  }
+  for (const result of [jsonResponse({ status: "unknown" }), jsonResponse({}, 503)]) {
+    const provider = new MihwarAuthIdentityProvider({
+      env,
+      fetchImpl: async url => new URL(url).pathname === "/auth/v1/user"
+        ? jsonResponse({ id: userA, email_confirmed_at: "2026-11-23T12:00:00Z" })
+        : result
+    });
+    await assert.rejects(provider.verifyIdentity("verified-access-token"), error =>
+      error.status === 503 && ["invalid_access_status", "access_status_unavailable"].includes(error.code));
+  }
+});
+
+test("Mihwar Supabase Auth rejects invalid sessions and unsafe project URLs", async () => {
+  const invalidSession = new MihwarAuthIdentityProvider({
+    env: {
+      MIHWAR_SUPABASE_URL: "https://mihwer-project.supabase.co",
+      MIHWAR_SUPABASE_ANON_KEY: "public-anon-key"
+    },
+    fetchImpl: async () => jsonResponse({ message: "invalid token" }, 401)
+  });
+  await assert.rejects(invalidSession.verifyIdentity("invalid-token"), error =>
+    error.code === "unauthenticated" && error.status === 401);
+
+  const unsafeProject = new MihwarAuthIdentityProvider({
+    env: {
+      MIHWAR_SUPABASE_URL: "https://untrusted.example.test",
+      MIHWAR_SUPABASE_ANON_KEY: "public-anon-key"
+    },
+    fetchImpl: async () => {
+      throw new Error("must_not_fetch");
+    }
+  });
+  await assert.rejects(unsafeProject.verifyIdentity("token"), error =>
+    error.code === "identity_provider_unavailable" && error.status === 503);
 });
 
 test("test identities are not selectable outside test mode", () => {
@@ -131,6 +249,108 @@ test("resource API scopes reads to the verified profile and bounds pagination", 
   assert.equal(invalid.body.error.code, "invalid_limit");
 });
 
+test("resource filters reject non-scalar and empty values instead of widening queries", async () => {
+  let calls = 0;
+  const handler = await createHandler({
+    provider: createTestIdentityProvider(),
+    profileResolver: async () => ({ id: userA, status: "active" }),
+    env: { MIHWAR_SUPABASE_URL: "https://mihwar.test.invalid", MIHWAR_SUPABASE_ANON_KEY: "public-test-key" },
+    fetchImpl: async () => { calls += 1; return jsonResponse([]); }
+  });
+  for (const query of [
+    { id: ["00000000-0000-4000-8000-000000000003"] }, { id: "" },
+    { limit: ["25"] }, { limit: "" },
+    { start_date_from: ["2026-01-01"], start_date_to: ["2026-01-31"] }
+  ]) {
+    assert.equal((await handler(request("GET", "tasks", { query }))).status, 400, JSON.stringify(query));
+  }
+  assert.equal(calls, 0);
+});
+
+test("database outages are distinguished from invalid requests for resource and RPC operations", async () => {
+  for (const fetchImpl of [
+    async () => jsonResponse({ message: "internal database details" }, 503),
+    async () => { throw new Error("network unavailable"); }
+  ]) {
+    const handler = await createHandler({
+      provider: createTestIdentityProvider(),
+      profileResolver: async () => ({ id: userA, status: "active" }),
+      env: { MIHWAR_SUPABASE_URL: "https://mihwar.test.invalid", MIHWAR_SUPABASE_ANON_KEY: "public-test-key" },
+      fetchImpl
+    });
+    for (const [method, resource] of [["GET", "tasks"], ["POST", "delete-health-records"]]) {
+      const result = await handler(request(method, resource));
+      assert.equal(result.status, 503);
+      assert.equal(result.body.error.code, "database_unavailable");
+      assert.doesNotMatch(JSON.stringify(result.body), /internal database details|network unavailable/);
+    }
+  }
+});
+
+test("archive reads remain owner-scoped and support validated active/archive filters", async () => {
+  let requestUrl;
+  const handler = await createHandler({
+    provider: createTestIdentityProvider(),
+    profileResolver: async () => ({ id: userA, status: "active" }),
+    env: { MIHWAR_SUPABASE_URL: "https://mihwar.test.invalid", MIHWAR_SUPABASE_ANON_KEY: "public-test-key" },
+    fetchImpl: async (url) => {
+      requestUrl = new URL(url);
+      return jsonResponse([]);
+    }
+  });
+  const filters = [
+    ["calendar-events", "deleted_at", "is.null"],
+    ["task-subtasks", "archived_at", "is.null"],
+    ["study-courses", "deleted_at", "is.null"],
+    ["meal-logs", "deleted_at", "is.null"],
+    ["financial-accounts", "deleted_at", "is.null"],
+    ["finance-categories", "archived_at", "is.null"],
+    ["budgets", "deleted_at", "is.null"],
+    ["shopping-lists", "deleted_at", "is.null"],
+    ["shopping-items", "archived_at", "is.null"]
+  ];
+
+  for (const [resource, field, expected] of filters) {
+    const result = await handler(request("GET", resource));
+    assert.equal(result.status, 200, resource);
+    assert.equal(requestUrl.searchParams.get("owner_id"), `eq.${userA}`, resource);
+    assert.equal(requestUrl.searchParams.get(field), expected, resource);
+
+    const archived = await handler(request("GET", resource, { query: { include_archived: "true" } }));
+    assert.equal(archived.status, 200, `${resource} archived query`);
+    assert.equal(requestUrl.searchParams.get("owner_id"), `eq.${userA}`, resource);
+    assert.equal(requestUrl.searchParams.get(field), field === "status" ? "eq.archived" : "not.is.null", resource);
+  }
+
+  const activeHabits = await handler(request("GET", "habits"));
+  assert.equal(activeHabits.status, 200);
+  assert.equal(requestUrl.searchParams.get("deleted_at"), "is.null");
+  assert.equal(requestUrl.searchParams.get("status"), "neq.archived");
+  assert.equal(requestUrl.searchParams.get("owner_id"), `eq.${userA}`);
+
+  const archivedHabits = await handler(request("GET", "habits", { query: { include_archived: "true" } }));
+  assert.equal(archivedHabits.status, 200);
+  assert.equal(requestUrl.searchParams.get("or"), "(deleted_at.not.is.null,status.eq.archived)");
+  assert.equal(requestUrl.searchParams.get("owner_id"), `eq.${userA}`);
+
+  const activeTasks = await handler(request("GET", "tasks"));
+  assert.equal(activeTasks.status, 200);
+  assert.equal(requestUrl.searchParams.get("deleted_at"), "is.null");
+  assert.equal(requestUrl.searchParams.get("status"), "neq.archived");
+  const archivedTasks = await handler(request("GET", "tasks", { query: { include_archived: "true" } }));
+  assert.equal(archivedTasks.status, 200);
+  assert.equal(requestUrl.searchParams.get("or"), "(deleted_at.not.is.null,status.eq.archived)");
+  assert.equal(requestUrl.searchParams.get("owner_id"), `eq.${userA}`);
+  const journeyId = "00000000-0000-4000-8000-000000000002";
+  const subtasks = await handler(request("GET", "task-subtasks", { query: { journey_id: journeyId } }));
+  assert.equal(subtasks.status, 200);
+  assert.equal(requestUrl.searchParams.get("owner_id"), `eq.${userA}`);
+  assert.equal(requestUrl.searchParams.get("tasks.journey_id"), `eq.${journeyId}`);
+  assert.equal(requestUrl.searchParams.get("select"), "*,tasks!inner(journey_id)");
+  assert.equal((await handler(request("GET", "projects", { query: { include_archived: "1" } }))).status, 400);
+  assert.equal((await handler(request("GET", "projects", { query: { include_archived: ["true"] } }))).status, 400);
+});
+
 test("task cursor and date filters remain owner-scoped and reject malformed ranges", async () => {
   let requestUrl;
   const handler = await createHandler({
@@ -166,6 +386,55 @@ test("task cursor and date filters remain owner-scoped and reject malformed rang
   assert.equal((await handler(request("GET", "notes", { query: {
     start_date_from: "2026-11-01", start_date_to: "2026-11-30"
   } }))).status, 400);
+});
+
+test("all composite relationship cursors are validated and keep deterministic owner-scoped ordering", async () => {
+  let requestUrl;
+  const handler = await createHandler({
+    provider: createTestIdentityProvider(),
+    profileResolver: async () => ({ id: userA, status: "active" }),
+    env: { MIHWAR_SUPABASE_URL: "https://mihwar.test.invalid", MIHWAR_SUPABASE_ANON_KEY: "public-test-key" },
+    fetchImpl: async (url) => {
+      requestUrl = new URL(url);
+      return jsonResponse([]);
+    }
+  });
+  const goalId = "00000000-0000-4000-8000-000000000011";
+  const projectId = "00000000-0000-4000-8000-000000000022";
+  const relationships = [
+    ["goal-project-links", "goal_id", "project_id"],
+    ["goal-task-links", "goal_id", "task_id"],
+    ["goal-habit-links", "goal_id", "habit_id"],
+    ["note-goal-links", "note_id", "goal_id"],
+    ["note-task-links", "note_id", "task_id"],
+    ["note-project-links", "note_id", "project_id"]
+  ];
+
+  for (const [resource, firstField, secondField] of relationships) {
+    const result = await handler(request("GET", resource, {
+      query: { before_key_1: goalId, before_key_2: projectId, limit: "100" }
+    }));
+    assert.equal(result.status, 200, resource);
+    assert.equal(requestUrl.searchParams.get("owner_id"), `eq.${userA}`);
+    assert.equal(requestUrl.searchParams.get("order"), `${firstField}.desc,${secondField}.desc`);
+    assert.equal(requestUrl.searchParams.get("or"),
+      `(${firstField}.lt.${goalId},and(${firstField}.eq.${goalId},${secondField}.lt.${projectId}))`);
+
+    const invalid = [
+      { before_key_1: goalId },
+      { before_key_2: projectId },
+      { before_key_1: "not-a-uuid", before_key_2: projectId },
+      { before_key_1: goalId, before_key_2: projectId, before_id: projectId },
+      { before_key_1: [goalId], before_key_2: projectId }
+    ];
+    for (const query of invalid) {
+      const invalidResult = await handler(request("GET", resource, { query }));
+      assert.equal(invalidResult.status, 400, `${resource}: ${JSON.stringify(query)}`);
+    }
+  }
+  assert.equal((await handler(request("GET", "notes", {
+    query: { before_key_1: goalId, before_key_2: projectId }
+  }))).status, 400);
 });
 
 test("daily habit and calendar windows are validated and remain owner-scoped", async () => {
@@ -209,7 +478,7 @@ test("daily habit and calendar windows are validated and remain owner-scoped", a
   assert.equal(requestUrl.searchParams.get("journey_id"), `eq.${journeyId}`);
   assert.equal(requestUrl.searchParams.get("and"), null);
   assert.equal(requestUrl.searchParams.get("or"),
-    "(and(all_day_start.is.null,start_at.lt.2025-01-02T00:00:00.000Z,end_at.gt.2023-12-31T00:00:00.000Z),and(all_day_start.lte.2024-12-31,all_day_end.gt.2024-01-01))");
+    "(and(all_day_start.is.null,start_at.lt.2025-01-02T00:00:00.000Z,end_at.gt.2023-12-31T00:00:00.000Z),and(all_day_start.lte.2024-12-31,all_day_end.gt.2024-01-01),and(recurrence_rule.not.is.null,start_at.lt.2025-01-02T00:00:00.000Z))");
 
   for (const [resource, query] of [
     ["habit-records", { journey_id: "" }],
@@ -452,24 +721,60 @@ test("owner-keyed preferences can be version-updated without a client-selected p
   assert.equal(requestUrl.searchParams.has("id"), false);
 });
 
-test("sensitive-data deletion uses fixed owner-derived RPCs only", async () => {
+test("account preferences use the verified owner despite cross-account query and body attempts", async () => {
+  const userB = "00000000-0000-4000-8000-000000000002";
+  const seen = [];
+  const handler = await createHandler({
+    provider: createTestIdentityProvider(),
+    profileResolver: async identity => ({ id: identity.mihwarUserId, status: "active" }),
+    env: { MIHWAR_SUPABASE_URL: "https://mihwar.test.invalid", MIHWAR_SUPABASE_ANON_KEY: "public-test-key" },
+    fetchImpl: async (url, options) => {
+      seen.push({ url: new URL(url), options });
+      return jsonResponse([{ owner_id: new URL(url).searchParams.get("owner_id").slice(3), version: 2 }]);
+    }
+  });
+  const read = await handler(request("GET", "user-preferences", { query: { owner_id: userB, user_id: userB } }));
+  assert.equal(read.status, 200);
+  assert.equal(seen[0].url.searchParams.get("owner_id"), `eq.${userA}`);
+  assert.equal(seen[0].url.searchParams.has("user_id"), false);
+  const forged = await handler(request("PATCH", "user-preferences", {
+    query: { expected_version: "1" }, body: { owner_id: userB, locale: "en" }
+  }));
+  assert.equal(forged.status, 400);
+  assert.equal(seen.length, 1);
+  const other = await handler(request("PATCH", "user-preferences", {
+    token: "test-token-user-b", query: { expected_version: "1", owner_id: userA }, body: { locale: "en" }
+  }));
+  assert.equal(other.status, 200);
+  assert.equal(seen[1].url.searchParams.get("owner_id"), `eq.${userB}`);
+  assert.equal(seen[1].url.searchParams.get("version"), "eq.1");
+});
+
+test("sensitive-data deletion uses fixed owner-derived health and prayer RPCs only", async () => {
   const provider = createTestIdentityProvider();
-  let requestUrl;
-  let requestOptions;
+  const calls = [];
   const handler = await createHandler({
     provider,
     profileResolver: async () => ({ id: userA, status: "active" }),
     env: { MIHWAR_SUPABASE_URL: "https://mihwar.test.invalid", MIHWAR_SUPABASE_ANON_KEY: "public-test-key" },
     fetchImpl: async (url, options) => {
-      requestUrl = new URL(url);
-      requestOptions = options;
+      calls.push({ url: new URL(url), options });
       return jsonResponse(2);
     }
   });
-  const result = await handler(request("POST", "delete-prayer-records", { body: { owner_id: "spoof" } }));
-  assert.equal(result.status, 200);
-  assert.equal(requestUrl.pathname, "/rest/v1/rpc/delete_own_prayer_records");
-  assert.equal(requestOptions.body, "{}");
+  for (const [resource, rpc] of [
+    ["delete-prayer-records", "delete_own_prayer_records"],
+    ["delete-health-records", "delete_own_health_records"]
+  ]) {
+    const result = await handler(request("POST", resource, { body: { owner_id: "spoof" } }));
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data, 2);
+    assert.equal(calls.at(-1).url.pathname, `/rest/v1/rpc/${rpc}`);
+    assert.equal(calls.at(-1).options.body, "{}");
+    assert.equal(calls.at(-1).options.headers.authorization, "Bearer test-database-token-a");
+    assert.equal(calls.at(-1).url.searchParams.has("p_owner_id"), false);
+  }
+  assert.equal(calls.length, 2);
   assert.equal((await handler(request("GET", "delete-prayer-records"))).status, 405);
 });
 
@@ -502,6 +807,7 @@ test("legacy module resources preserve soft archives and subscription recurrence
   });
   assert.equal((await handler(request("GET", "notes"))).status, 200);
   assert.equal(calls.at(-1).url.searchParams.get("deleted_at"), "is.null");
+  assert.equal(calls.at(-1).url.searchParams.get("include_archived"), null);
   assert.equal(calls.at(-1).url.searchParams.get("owner_id"), `eq.${userA}`);
   assert.equal((await handler(request("GET", "shopping-items"))).status, 200);
   assert.equal(calls.at(-1).url.searchParams.get("archived_at"), "is.null");
@@ -528,14 +834,116 @@ test("legacy module resources preserve soft archives and subscription recurrence
   assert.equal(RESOURCES["subscription-occurrences"].mode, "read-write");
 });
 
-test("production handler does not allow access through the Sarh adapter placeholder", async () => {
+test("journey locations, paths, and stations filter and archive through their declared lifecycle columns", async () => {
+  const calls = [];
   const handler = await createHandler({
-    provider: new SarhIdentityProvider(),
+    provider: createTestIdentityProvider(),
+    profileResolver: async () => ({ id: userA, status: "active" }),
+    env: { MIHWAR_SUPABASE_URL: "https://mihwer.test.invalid", MIHWAR_SUPABASE_ANON_KEY: "public-test-key" },
+    fetchImpl: async (url, options) => {
+      calls.push({ url: new URL(url), options });
+      return jsonResponse(options.method === "PATCH"
+        ? [{ id: "00000000-0000-4000-8000-000000000022", owner_id: userA, version: 2 }]
+        : []);
+    }
+  });
+  const resources = [
+    ["locations", "deleted_at"],
+    ["paths", "archived_at"],
+    ["stations", "deleted_at"]
+  ];
+  for (const [resource, lifecycle] of resources) {
+    assert.equal((await handler(request("GET", resource, { query: { journey_id: "00000000-0000-4000-8000-000000000033" } }))).status, 200);
+    assert.equal(calls.at(-1).url.searchParams.get("owner_id"), `eq.${userA}`);
+    assert.equal(calls.at(-1).url.searchParams.get("journey_id"), "eq.00000000-0000-4000-8000-000000000033");
+    assert.equal(calls.at(-1).url.searchParams.get(lifecycle), "is.null");
+
+    assert.equal((await handler(request("GET", resource, { query: { include_archived: "true" } }))).status, 200);
+    assert.equal(calls.at(-1).url.searchParams.get(lifecycle), "not.is.null");
+
+    const updated = await handler(request("PATCH", resource, {
+      query: { id: "00000000-0000-4000-8000-000000000022", expected_version: "1" },
+      body: { [lifecycle]: "2026-11-23T12:00:00.000Z" }
+    }));
+    assert.equal(updated.status, 200);
+    assert.equal(calls.at(-1).url.searchParams.get("owner_id"), `eq.${userA}`);
+    assert.equal(calls.at(-1).url.searchParams.get("version"), "eq.1");
+    assert.equal(JSON.parse(calls.at(-1).options.body)[lifecycle], "2026-11-23T12:00:00.000Z");
+  }
+});
+
+test("every registered resource enforces its declared operation mode and verified owner", async () => {
+  const calls = [];
+  const handler = await createHandler({
+    provider: createTestIdentityProvider(),
+    profileResolver: async () => ({ id: userA, status: "active" }),
+    env: { MIHWAR_SUPABASE_URL: "https://mihwer.test.invalid", MIHWAR_SUPABASE_ANON_KEY: "public-test-key" },
+    fetchImpl: async (url, options) => {
+      calls.push({ url: new URL(url), options });
+      return jsonResponse([]);
+    }
+  });
+  const recordId = "00000000-0000-4000-8000-000000000022";
+  const subscriptionId = "00000000-0000-4000-8000-000000000023";
+  const requestBody = resource => {
+    if (resource === "subscription-occurrences") return { subscription_id: subscriptionId };
+    if (resource === "habit-records") {
+      return { habit_id: recordId, local_date: "2026-11-23", status: "completed", amount: 1 };
+    }
+    return { status: "active" };
+  };
+  const patchBody = resource => {
+    if (resource === "subscription-occurrences") return { status: "paid" };
+    if (resource === "habit-records") return { status: "completed" };
+    if (resource === "user-preferences") return { locale: "en" };
+    return { status: "active" };
+  };
+
+  for (const [resource, config] of Object.entries(RESOURCES)) {
+    if (config.mode === "rpc") {
+      assert.equal((await handler(request("GET", resource))).status, 405, `${resource} GET`);
+      assert.equal((await handler(request("POST", resource, { body: {} }))).status, 200, `${resource} POST`);
+      assert.equal((await handler(request("PATCH", resource))).status, 405, `${resource} PATCH`);
+    } else {
+      assert.equal((await handler(request("GET", resource))).status, 200, `${resource} GET`);
+      assert.equal(calls.at(-1).url.searchParams.get("owner_id"), `eq.${userA}`, `${resource} owner scope`);
+
+      const post = await handler(request("POST", resource, { body: requestBody(resource) }));
+      assert.equal(post.status, config.mode === "read-only" ? 403 : 201, `${resource} POST`);
+      if (config.mode !== "read-only") {
+        const call = calls.at(-1);
+        if (resource === "habit-records" || resource === "subscription-occurrences") {
+          assert.match(call.url.pathname, /^\/rest\/v1\/rpc\//, `${resource} must use its fixed RPC`);
+          assert.ok(call.options.headers.authorization.startsWith("Bearer "), `${resource} RPC identity`);
+          assert.equal(Object.hasOwn(JSON.parse(call.options.body), "owner_id"), false, `${resource} RPC owner`);
+        } else {
+          assert.equal(call.url.searchParams.get("owner_id"), `eq.${userA}`, `${resource} write scope`);
+          assert.equal(JSON.parse(call.options.body).owner_id, userA, `${resource} owner must come from verified identity`);
+        }
+      }
+
+      const patchQuery = {
+        expected_version: "1",
+        ...(config.ownerKeyed ? {} : { id: recordId })
+      };
+      const patch = await handler(request("PATCH", resource, {
+        query: patchQuery,
+        body: patchBody(resource)
+      }));
+      assert.equal(patch.status, config.mode === "read-write" ? 409 : 403, `${resource} PATCH`);
+    }
+    assert.equal((await handler(request("DELETE", resource))).status, 405, `${resource} hard DELETE`);
+  }
+});
+
+test("production handler rejects access when Sarh-linked identity is unconfigured", async () => {
+  const handler = await createHandler({
+    provider: new SarhIdentityProvider({ env: {} }),
     profileResolver: async () => ({ id: userA, status: "active" })
   });
   const result = await handler(request("GET", "tasks"));
   assert.equal(result.status, 503);
-  assert.equal(result.body.error.code, "sarh_identity_contract_unavailable");
+  assert.equal(result.body.error.code, "identity_provider_unavailable");
 });
 
 test("initial migration declares owner-scoped tables and fail-closed RLS guards", () => {
@@ -559,11 +967,34 @@ test("initial migration declares owner-scoped tables and fail-closed RLS guards"
 
 test("trial access migration gates protected rows and stores only activation hashes", () => {
   const migration = readFileSync(join(__dirname, "../supabase/migrations/20261121210000_trial_access.sql"), "utf8");
+  const currentPolicy = readFileSync(join(__dirname, "../supabase/migrations/202612020001_trial_48_hours.sql"), "utf8");
   assert.match(migration, /trial_started_at\s*\+\s*interval '72 hours'/);
+  assert.match(currentPolicy, /trial_started_at\s*\+\s*interval '48 hours'/);
+  assert.doesNotMatch(currentPolicy, /interval '72 hours'/);
   assert.match(migration, /mihwer_private\.access_status\(principal\) not in \('trial_active', 'activated'\)/);
   assert.match(migration, /code_hash bytea not null unique check \(octet_length\(code_hash\) = 32\)/);
   assert.match(migration, /update public\.activation_codes c[\s\S]*c\.use_count < c\.max_uses/);
   assert.match(migration, /max_uses/);
   assert.match(migration, /revoke all on table public\.user_access, public\.activation_codes, public\.activation_redemptions/);
   assert.doesNotMatch(migration, /\bcode\s+text\b/i);
+});
+
+test("signed uploads are staged and promoted under the unchanged strict private-storage guard", () => {
+  const migrations = join(__dirname, "../supabase/migrations");
+  const strictGuard = readFileSync(join(migrations, "202612020002_private_storage_trial_guard.sql"));
+  assert.equal(
+    require("node:crypto").createHash("sha256").update(strictGuard).digest("hex"),
+    "e58dbe12aa55c48f4bbf7db5b66495260a44b1cd2ca9390210f02d2747721ce5"
+  );
+  const staging = readFileSync(join(migrations, "20261202130000_attachment_upload_staging.sql"), "utf8");
+  assert.doesNotMatch(staging, /function mihwer_private\.access_status/);
+  assert.doesNotMatch(staging, /(create|drop|alter)\b[^;]*(enforce_storage_write_access|mihwer_private_storage_write_guard)/i);
+  assert.doesNotMatch(staging, /\w+\.verified_until/);
+  assert.match(staging, /'mihwer-upload-staging',\s*false,\s*20971520/);
+  assert.match(staging, /a\.state = 'pending'[\s\S]*a\.created_at \+ interval '2 hours' > statement_timestamp\(\)/);
+  assert.match(staging, /snapshot\.trial_started_at \+ interval '48 hours' > statement_timestamp\(\)/);
+  assert.match(staging, /mihwer_staging_object_insert[\s\S]*mihwer_private\.current_user_id\(\)/);
+  assert.match(staging, /with check \(owner_id = mihwer_private\.read_user_id\(\) and state = 'failed'\)/);
+  assert.match(staging, /old\.state <> 'pending' or new\.state <> 'failed'/);
+  assert.doesNotMatch(staging, /interval '(72|24) hours'/);
 });

@@ -31,11 +31,13 @@ select extensions.ok(
   'storage policies exclude anon and public roles'
 );
 select extensions.ok(
-  (select bool_and(coalesce(qual, '') like '%mihwer_private.current_user_id()%'
-      or coalesce(with_check, '') like '%mihwer_private.current_user_id()%')
+  (select bool_and(case when cmd = 'SELECT'
+      then coalesce(qual, '') like '%mihwer_private.read_user_id()%'
+      else (coalesce(qual, '') || coalesce(with_check, '')) like '%mihwer_private.current_user_id()%'
+      end)
    from pg_catalog.pg_policies
    where schemaname = 'storage' and policyname like 'mihwer_private_object_%'),
-  'storage policies derive ownership from the trusted Mihwer principal'
+  'storage reads use the trusted read principal and writes require an active principal'
 );
 select extensions.ok(
   (select bool_and(
@@ -58,6 +60,10 @@ select extensions.ok(
       and roles = array['public']::name[]
       and (coalesce(qual, '') || coalesce(with_check, '')) like '%storage.foldername(name)%'
       and (coalesce(qual, '') || coalesce(with_check, '')) like '%mihwer-private%'
+      and case when cmd = 'SELECT'
+        then coalesce(qual, '') like '%mihwer_private.read_user_id()%'
+        else (coalesce(qual, '') || coalesce(with_check, '')) like '%mihwer_private.current_user_id()%'
+        end
     )
    from pg_catalog.pg_policies
    where schemaname = 'storage' and policyname like 'mihwer_private_guard_%'),

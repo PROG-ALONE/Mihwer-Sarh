@@ -4,6 +4,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const { IdentityError, getAuthenticatedUser, requirePermission, resolveMihwarProfile } = require("./identity");
 
 const BUCKET = "mihwer-private";
+const STAGING_BUCKET = "mihwer-upload-staging";
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const FILE_TYPES = Object.freeze({
   "image/jpeg": { extension: "jpg", detect: bytes => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff },
@@ -23,6 +24,7 @@ const FILE_TYPES = Object.freeze({
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function response(status, body) {
   return {
@@ -38,6 +40,13 @@ function response(status, body) {
 function queryValue(request, key) {
   const value = request.query?.[key];
   return typeof value === "string" ? value : undefined;
+}
+
+function validTimestamp(value) {
+  if (typeof value !== "string" || !TIMESTAMP.test(value) || !Number.isFinite(Date.parse(value))) return false;
+  const date = value.slice(0, 10);
+  const parsedDate = new Date(`${date}T00:00:00.000Z`);
+  return Number.isFinite(parsedDate.valueOf()) && parsedDate.toISOString().slice(0, 10) === date;
 }
 
 function parseBody(body) {
@@ -68,9 +77,9 @@ function storageUrl(baseUrl, endpoint) {
   return url;
 }
 
-function objectPathUrl(baseUrl, action, objectKey) {
+function objectPathUrl(baseUrl, action, objectKey, bucket = BUCKET) {
   const encoded = objectKey.split("/").map(encodeURIComponent).join("/");
-  return new URL(`/storage/v1/object/${action ? `${action}/` : ""}${BUCKET}/${encoded}`, baseUrl);
+  return new URL(`/storage/v1/object/${action ? `${action}/` : ""}${bucket}/${encoded}`, baseUrl);
 }
 
 async function readJson(responseValue) {
@@ -166,9 +175,13 @@ function createAttachmentHandler({
     return Array.isArray(rows) ? rows[0] || null : null;
   }
 
-  async function removeObject(identity, objectKey) {
-    const result = await storageRequest(identity, "DELETE", objectPathUrl(env.MIHWAR_SUPABASE_URL, "", objectKey));
+  async function removeObject(identity, objectKey, bucket = BUCKET) {
+    const result = await storageRequest(identity, "DELETE", objectPathUrl(env.MIHWAR_SUPABASE_URL, "", objectKey, bucket));
     if (result.ok || result.status === 404) return true;
+    if (result.status === 400) {
+      const detail = await readJson(result).catch(() => null);
+      return detail?.error === "not_found" || String(detail?.statusCode) === "404";
+    }
     return false;
   }
 
@@ -176,8 +189,17 @@ function createAttachmentHandler({
     return setAttachmentState(identity, ownerId, id, fromState, "failed", now());
   }
 
+  async function removePendingObjects(identity, objectKey) {
+    const staged = await removeObject(identity, objectKey, STAGING_BUCKET);
+    // Accounts without write entitlement cannot delete from mihwer-private; only legacy
+    // pre-staging uploads can have pending bytes there.
+    const promoted = await removeObject(identity, objectKey, BUCKET) ||
+      !identity.permissions?.includes("data:write");
+    return staged && promoted;
+  }
+
   async function cleanupPending(identity, ownerId, record) {
-    if (!await removeObject(identity, record.object_key)) {
+    if (!await removePendingObjects(identity, record.object_key)) {
       throw new IdentityError("attachment_cleanup_failed", 502);
     }
     const failed = await markFailed(identity, ownerId, record.id);
@@ -243,7 +265,7 @@ function createAttachmentHandler({
 
     try {
       const signedResponse = await storageRequest(identity, "POST",
-        objectPathUrl(env.MIHWAR_SUPABASE_URL, "upload/sign", objectKey),
+        objectPathUrl(env.MIHWAR_SUPABASE_URL, "upload/sign", objectKey, STAGING_BUCKET),
         { upsert: false }, "application/json");
       const signedData = await readJson(signedResponse);
       if (!signedResponse.ok) throw mapUpstreamStatus(signedResponse.status);
@@ -270,18 +292,42 @@ function createAttachmentHandler({
     }
   }
 
-  async function finalize(identity, profile, body) {
+  async function promoteStagedObject(identity, objectKey) {
+    return storageRequest(identity, "POST", new URL("/storage/v1/object/move", env.MIHWAR_SUPABASE_URL), {
+      bucketId: STAGING_BUCKET,
+      sourceKey: objectKey,
+      destinationBucket: BUCKET,
+      destinationKey: objectKey
+    }, "application/json");
+  }
+
+  async function finalize(identity, profile, body, revalidate) {
     if (Object.keys(body).some(key => key !== "id") || typeof body.id !== "string" || !UUID.test(body.id)) {
       throw new IdentityError("validation_failed", 400);
     }
     const record = await ownedAttachment(identity, profile.id, body.id);
     if (record.state === "ready" && !record.deleted_at) return response(200, { data: record });
     if (record.state !== "pending" || record.deleted_at) throw new IdentityError("invalid_attachment_state", 409);
+    if (!identity.permissions?.includes("data:write")) {
+      await cleanupPending(identity, profile.id, record);
+      throw new IdentityError("forbidden", 403);
+    }
 
-    const download = await storageRequest(identity, "GET",
-      objectPathUrl(env.MIHWAR_SUPABASE_URL, "authenticated", record.object_key));
+    let staged = true;
+    let download = await storageRequest(identity, "GET",
+      objectPathUrl(env.MIHWAR_SUPABASE_URL, "authenticated", record.object_key, STAGING_BUCKET));
+    if (download.status === 404 || download.status === 400) {
+      // Uploads signed before staging existed, or a concurrent finalize that already promoted.
+      staged = false;
+      download = await storageRequest(identity, "GET",
+        objectPathUrl(env.MIHWAR_SUPABASE_URL, "authenticated", record.object_key));
+    }
     if (!download.ok) {
-      if (download.status === 404) throw new IdentityError("upload_missing", 409);
+      if (download.status === 404 || download.status === 400) {
+        const current = await ownedAttachment(identity, profile.id, record.id);
+        if (current.state === "ready" && !current.deleted_at) return response(200, { data: current });
+        throw new IdentityError("upload_missing", 409);
+      }
       throw mapUpstreamStatus(download.status);
     }
     const contentLength = Number(download.headers?.get?.("content-length"));
@@ -296,6 +342,26 @@ function createAttachmentHandler({
         detectedType !== record.content_type || checksum !== record.checksum) {
       await cleanupPending(identity, profile.id, record);
       throw new IdentityError("file_validation_failed", 400);
+    }
+
+    if (staged) {
+      // Second live entitlement check right before promotion: validation may take seconds
+      // and the licence may have been revoked or the trial may have expired meanwhile.
+      const fresh = await revalidate();
+      if (fresh.mihwarUserId !== identity.mihwarUserId) throw new IdentityError("unauthenticated", 401);
+      if (!fresh.permissions?.includes("data:write")) {
+        await cleanupPending(fresh, profile.id, record);
+        throw new IdentityError("forbidden", 403);
+      }
+      const moved = await promoteStagedObject(fresh, record.object_key);
+      if (!moved.ok) {
+        await readJson(moved).catch(() => null);
+        const current = await ownedAttachment(fresh, profile.id, record.id);
+        if (current.state === "ready" && !current.deleted_at) return response(200, { data: current });
+        if (moved.status >= 500) throw new IdentityError("upstream_request_failed", 502);
+        await cleanupPending(fresh, profile.id, record);
+        throw moved.status === 401 ? new IdentityError("unauthenticated", 401) : new IdentityError("forbidden", 403);
+      }
     }
 
     let ready;
@@ -345,19 +411,28 @@ function createAttachmentHandler({
     return response(200, { data: { id: record.id, download_url: signedUrl.toString(), expires_in: 60 } });
   }
 
-  async function list(identity, profile, limitValue) {
+  async function list(identity, profile, limitValue, beforeCreatedAt, beforeId) {
     const limit = limitValue === undefined ? 100 : Number(limitValue);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new IdentityError("invalid_limit", 400);
     }
-    const rows = await databaseRequest(identity, "GET", "attachments", {
+    if ((beforeCreatedAt === undefined) !== (beforeId === undefined) ||
+        beforeCreatedAt !== undefined &&
+          (!validTimestamp(beforeCreatedAt) || !UUID.test(beforeId))) {
+      throw new IdentityError("validation_failed", 400);
+    }
+    const query = {
       owner_id: `eq.${profile.id}`,
       state: "eq.ready",
       deleted_at: "is.null",
       select: "id,owner_id,content_type,byte_size,state,deleted_at,created_at",
       order: "created_at.desc,id.desc",
       limit: String(limit)
-    });
+    };
+    if (beforeCreatedAt !== undefined) {
+      query.or = `(created_at.lt.${beforeCreatedAt},and(created_at.eq.${beforeCreatedAt},id.lt.${beforeId}))`;
+    }
+    const rows = await databaseRequest(identity, "GET", "attachments", query);
     return response(200, {
       data: Array.isArray(rows)
         ? rows.filter(row => row.owner_id === profile.id && row.state === "ready" && !row.deleted_at)
@@ -389,7 +464,10 @@ function createAttachmentHandler({
       const marked = await setAttachmentState(identity, profile.id, record.id, record.state, "deleting");
       if (!marked) throw new IdentityError("version_conflict", 409);
     }
-    if (!await removeObject(identity, record.object_key)) {
+    const removed = record.state === "pending"
+      ? await removePendingObjects(identity, record.object_key)
+      : await removeObject(identity, record.object_key);
+    if (!removed) {
       await setAttachmentState(identity, profile.id, record.id, "deleting", record.state);
       throw new IdentityError("storage_delete_failed", 502);
     }
@@ -407,23 +485,30 @@ function createAttachmentHandler({
       const method = String(request.method || "GET").toUpperCase();
       const action = queryValue(request, "action");
       const identity = await getAuthenticatedUser(request, provider);
-      const permission = method === "GET" ? "data:read" : "data:write";
-      requirePermission(identity, permission);
+      // finalize is reachable read-only so the server itself can discard uploads of accounts
+      // whose entitlement lapsed before finalize; it never promotes without data:write.
+      const readOnlyAction = method === "GET" || (method === "POST" && (action === "abort" || action === "finalize"));
+      requirePermission(identity, readOnlyAction ? "data:read" : "data:write");
       const profile = await profileResolver(identity, env, fetchImpl);
       if (method === "GET") {
         const id = queryValue(request, "id");
         if (action === "metadata") return await metadata(identity, profile, id);
-        return id ? await download(identity, profile, id) : await list(identity, profile, queryValue(request, "limit"));
+        return id
+          ? await download(identity, profile, id)
+          : await list(identity, profile, queryValue(request, "limit"),
+            queryValue(request, "before_created_at"), queryValue(request, "before_id"));
       }
       if (method === "DELETE") return await remove(identity, profile, queryValue(request, "id"));
       if (method === "POST") {
         const body = parseBody(request.body);
         if (action === "prepare") return await prepare(identity, profile, body);
-        if (action === "finalize") return await finalize(identity, profile, body);
+        if (action === "finalize") {
+          return await finalize(identity, profile, body, () => getAuthenticatedUser(request, provider));
+        }
         if (action === "abort" && Object.keys(body).length === 1 && typeof body.id === "string" && UUID.test(body.id)) {
           const record = await ownedAttachment(identity, profile.id, body.id);
           if (record.state !== "pending") throw new IdentityError("invalid_attachment_state", 409);
-          const cleaned = await removeObject(identity, record.object_key);
+          const cleaned = await removePendingObjects(identity, record.object_key);
           if (!cleaned) throw new IdentityError("attachment_cleanup_failed", 502);
           const failed = await markFailed(identity, profile.id, record.id);
           if (!failed) throw new IdentityError("metadata_finalization_failed", 502);
@@ -438,4 +523,4 @@ function createAttachmentHandler({
   };
 }
 
-module.exports = { BUCKET, MAX_FILE_SIZE, FILE_TYPES, createAttachmentHandler };
+module.exports = { BUCKET, STAGING_BUCKET, MAX_FILE_SIZE, FILE_TYPES, createAttachmentHandler };

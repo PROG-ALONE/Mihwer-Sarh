@@ -97,7 +97,7 @@
       return mapJourney(rows[0]);
     }
 
-    async function list(journeyId, { signal, fromDate, toDate } = {}) {
+    async function list(journeyId, { signal, fromDate, toDate, includeArchived = false } = {}) {
       if (!isUuid(journeyId)) throw new TypeError("journey id must be a UUID");
       if ((fromDate !== undefined || toDate !== undefined) &&
           (!isDate(fromDate) || !isDate(toDate) || fromDate > toDate)) {
@@ -106,11 +106,14 @@
       const rows = await listPages(api, "tasks", {
         query: {
           journey_id: journeyId,
-          ...(fromDate ? { start_date_from: fromDate, start_date_to: toDate } : {})
+          ...(fromDate ? { start_date_from: fromDate, start_date_to: toDate } : {}),
+          ...(includeArchived ? { include_archived: "true" } : {})
         },
         signal
       });
-      return rows.map(mapTask).filter(task => task.status !== "archived");
+      return rows.map(mapTask).filter(task => includeArchived
+        ? task.status === "archived"
+        : task.status !== "archived");
     }
 
     async function getById(id, { signal } = {}) {

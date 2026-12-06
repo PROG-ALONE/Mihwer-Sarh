@@ -13,12 +13,12 @@ select extensions.is(
      'project_milestones','goal_project_links','goal_task_links','goal_habit_links','calendar_events',
      'daily_reflections','prayer_records','study_courses','study_lessons','study_sessions','activity_sessions',
      'sleep_records','meal_logs','notes','note_goal_links','note_task_links','note_project_links','attachments',
-     'attachment_links','shopping_lists','shopping_items','subscriptions','subscription_occurrences',
+     'attachment_links','shopping_lists','shopping_items','purchase_checklist_items','subscriptions','subscription_occurrences',
      'financial_accounts','finance_categories','budgets','budget_category_limits','financial_transactions',
      'reminder_rules','notification_outbox','audit_events','idempotency_keys'
    )),
-  47,
-  'all 47 Mihwar tables exist'
+  48,
+  'all 48 Mihwar tables exist'
 );
 
 select extensions.is(
@@ -30,12 +30,12 @@ select extensions.is(
      'project_milestones','goal_project_links','goal_task_links','goal_habit_links','calendar_events',
      'daily_reflections','prayer_records','study_courses','study_lessons','study_sessions','activity_sessions',
      'sleep_records','meal_logs','notes','note_goal_links','note_task_links','note_project_links','attachments',
-     'attachment_links','shopping_lists','shopping_items','subscriptions','subscription_occurrences',
+     'attachment_links','shopping_lists','shopping_items','purchase_checklist_items','subscriptions','subscription_occurrences',
      'financial_accounts','finance_categories','budgets','budget_category_limits','financial_transactions',
      'reminder_rules','notification_outbox','audit_events','idempotency_keys'
    ) and c.relrowsecurity and c.relforcerowsecurity),
-  47,
-  'RLS is enabled and forced on all 47 tables'
+  48,
+  'RLS is enabled and forced on all 48 tables'
 );
 
 select extensions.is(
@@ -257,7 +257,7 @@ select extensions.is(
 
 reset role;
 update public.user_access
-set trial_started_at = statement_timestamp() - interval '73 hours',
+set trial_started_at = statement_timestamp() - interval '49 hours',
     activated_until = null
 where owner_id = '00000000-0000-4000-8000-000000000001';
 set local role authenticated;
@@ -269,12 +269,12 @@ select set_config(
 select extensions.is(
   public.get_own_access_status() ->> 'status',
   'trial_expired',
-  'trial expiry is computed from server time after exactly 72 hours'
+  'trial expiry is computed from server time after exactly 48 hours'
 );
 select extensions.is(
   (select count(*)::integer from public.journeys),
-  0,
-  'expired trials cannot access protected user data'
+  1,
+  'expired trials retain read-only access to their own data'
 );
 
 select * from extensions.finish();

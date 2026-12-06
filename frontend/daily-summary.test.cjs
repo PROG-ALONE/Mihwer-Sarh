@@ -68,12 +68,14 @@ test("daily source failures are visible and real habits and events are rendered 
   assert.match(html, /&lt;Read&gt;/);
   assert.match(html, /&lt;Meeting&gt;/);
   assert.match(html, /جزئي/);
+  assert.match(html, /data-habit-summary/);
+  assert.match(html, /مكتملة: 0 · جزئية: 1 · متجاوزة: 0 · دون تسجيل: 0/);
   assert.match(html, /data-daily-habit="habit" data-habit-status="completed"/);
   assert.match(html, /data-habit-status="partial"[^>]*disabled/);
   assert.match(html, /data-daily-event-edit="event"/);
   assert.doesNotMatch(html, /data-daily-event-edit="recurring"/);
-  assert.match(html, /موعد متكرر · الأصل فقط/);
-  assert.match(html, /تكرار المواعيد وتعديل أوقاتها/);
+  assert.match(html, /موعد متكرر · مثيل هذه الفترة/);
+  assert.match(html, /لا يدعم العقد استثناء مثيل منفرد/);
   const editing = render(model, "ar", true, false, sources, undefined,
     { id: "event", title: '<Changed "' }, "Conflict");
   assert.match(editing, /data-daily-event-form/);
@@ -89,4 +91,17 @@ test("daily source failures are visible and real habits and events are rendered 
   assert.match(timelineEditor, /value="&lt;Timeline draft&gt;"/);
   assert.match(timelineEditor, /role="alert">Conflict/);
   assert.equal(renderEventControls(sources.data.events[1], "ar", false, null, "", "timeline"), "");
+});
+
+test("habit summary counts saved statuses and does not present zeros while sources are unavailable", () => {
+  const model = summarize({ today: "2026-11-21", tasks: [] });
+  assert.doesNotMatch(render(model, "ar", true, false, { status: "loading" }), /data-habit-summary/);
+  assert.doesNotMatch(render(model, "ar", true, false, { status: "error" }), /data-habit-summary/);
+
+  const empty = render(model, "ar", true, false, {
+    status: "ready",
+    data: { timeZone: "UTC", todayHabits: [], events: [], yesterdayHabits: { total: 0, completed: 0, partial: 0, skipped: 0 } }
+  });
+  assert.match(empty, /لا توجد عادات مجدولة لليوم/);
+  assert.match(empty, /مكتملة: 0 · جزئية: 0 · متجاوزة: 0 · دون تسجيل: 0/);
 });

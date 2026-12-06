@@ -2,7 +2,7 @@ begin;
 
 set local search_path = public, extensions;
 
-select extensions.plan(50);
+select extensions.plan(55);
 
 insert into public.mihwer_users(id) values
   ('00000000-0000-4000-8000-000000000101'),
@@ -41,8 +41,8 @@ select extensions.is(
 select extensions.is(
   (public.get_own_access_status() ->> 'trial_expires_at')::timestamptz
     - (public.get_own_access_status() ->> 'trial_started_at')::timestamptz,
-  interval '72 hours',
-  'trial duration is exactly 72 server hours'
+  interval '48 hours',
+  'trial duration is exactly 48 server hours'
 );
 select extensions.lives_ok(
   $$insert into public.tasks(id, owner_id, journey_id, title, start_date)
@@ -207,7 +207,33 @@ select extensions.throws_ok(
 
 reset role;
 update public.user_access
-set trial_started_at = statement_timestamp() - interval '72 hours'
+set trial_started_at = statement_timestamp() - interval '48 hours' + interval '1 minute'
+where owner_id = '00000000-0000-4000-8000-000000000101';
+set local role authenticated;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","mihwer_user_id":"00000000-0000-4000-8000-000000000101"}',
+  true
+);
+select extensions.is(
+  public.get_own_access_status() ->> 'status',
+  'trial_active',
+  'the trial is active immediately before the 48-hour boundary'
+);
+with affected as (
+  update public.tasks set title = 'Before expiry'
+  where id = '00000000-0000-4000-8000-000000000121'
+  returning id
+)
+select extensions.is(
+  (select count(*)::integer from affected),
+  1,
+  'the owner can still update data before expiry'
+);
+
+reset role;
+update public.user_access
+set trial_started_at = statement_timestamp() - interval '48 hours'
 where owner_id = '00000000-0000-4000-8000-000000000101';
 insert into public.activation_codes(id, code_hash, duration_days, valid_until, max_uses, created_by) values
   ('00000000-0000-4000-8000-000000000131', decode(repeat('ab', 32), 'hex'), 2,
@@ -223,12 +249,39 @@ select set_config(
 select extensions.is(
   public.get_own_access_status() ->> 'status',
   'trial_expired',
-  'the trial expires at the 72-hour boundary'
+  'the trial expires at the 48-hour boundary'
 );
 select extensions.is(
   (select count(*)::integer from public.tasks),
+  1,
+  'expired access retains read-only access to the owner task'
+);
+select extensions.throws_ok(
+  $$insert into public.tasks(owner_id, journey_id, title, start_date)
+    values ('00000000-0000-4000-8000-000000000101',
+      '00000000-0000-4000-8000-000000000111', 'After expiry', current_date)$$,
+  '42501', null,
+  'expired access cannot insert a task'
+);
+with affected as (
+  update public.tasks set title = 'After expiry'
+  where id = '00000000-0000-4000-8000-000000000121'
+  returning id
+)
+select extensions.is(
+  (select count(*)::integer from affected),
   0,
-  'expired access hides previously saved tasks'
+  'expired access cannot update a saved task'
+);
+with affected as (
+  delete from public.tasks
+  where id = '00000000-0000-4000-8000-000000000121'
+  returning id
+)
+select extensions.is(
+  (select count(*)::integer from affected),
+  0,
+  'expired access cannot delete a saved task'
 );
 select extensions.is(
   public.start_own_trial() ->> 'status',

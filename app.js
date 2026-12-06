@@ -1,7 +1,7 @@
 "use strict";
 
 const words = {
-  journey:["رحلتي","My journey"], paths:["مساراتي","My paths"], goals:["أهدافي","My goals"], notesPage:["ملاحظاتي","My notes"], sharing:["المشاركة","Sharing"], organizerTitle:["المشتريات والاشتراكات","Shopping and subscriptions"], organizerNav:["شراء واشتراكات","Shop & subs"], organizerSubtitle:["قوائمك اليومية ومواعيد التجديد القادمة.","Your everyday lists and upcoming renewal dates."], navLabel:["التنقل بين التصاميم","Design navigation"],
+  journey:["رحلتي","My journey"], tasksNav:["المهام","Tasks"], habitsNav:["العادات","Habits"], paths:["مساراتي","My paths"], goals:["أهدافي","My goals"], notesPage:["ملاحظاتي","My notes"], sharing:["المشاركة","Sharing"], organizerTitle:["المشتريات والاشتراكات","Shopping and subscriptions"], organizerNav:["شراء واشتراكات","Shop & subs"], organizerSubtitle:["قوائمك اليومية ومواعيد التجديد القادمة.","Your everyday lists and upcoming renewal dates."], navLabel:["التنقل بين التصاميم","Design navigation"], tasksTitle:["مساحة المهام","Tasks workspace"], habitsTitle:["مساحة العادات","Habits workspace"],
   language:["اللغة","Language"], theme:["المظهر","Theme"], settingsLabel:["الإعدادات","Settings"], search:["البحث","Search"], voice:["الصوت","Voice"], add:["إضافة","Add"], close:["إغلاق","Close"],
   prototypeNotice:["نموذج ببيانات توضيحية • حصاد اليوم يُحفظ على هذا الجهاز فقط؛ لا رفع أو مشاركة فعلية","Example data only • today's reflection is saved on this device; no uploads or real sharing"],
   designLab:["استوديو التصميم · نموذج للمراجعة","DESIGN LAB · REVIEW PROTOTYPE"], journeyTitle:["رحلة تشبهك","A journey that's yours"],
@@ -56,12 +56,65 @@ const words = {
   addDesc:["أضف مهمة أو عادة بسرعة، أو اختر مهمة ممتدة.","Quickly add a task or habit, or choose an extended task."], fakeAction:["هذه معاينة شكلية فقط. لم يُفتح ملف ولم تُرسل بيانات.","Illustrative preview only. No file was opened and no data was sent."],
   chooseDates:["التاريخ والفترة في هذا النموذج للعرض فقط.","Date and period in this prototype are illustrative."], previewSettings:["إعدادات المعاينة","Preview settings"]
 };
-let language = "ar";
-const appScreens = new Set(["day","week","month","year","activities","paths","goals","notes","organizer","document","sharing","preview"]);
-function screenFromHash(hash) {
-  const requested=hash.replace(/^#/,"");
-  return appScreens.has(requested)?requested:"day";
+const DISPLAY_PREFERENCES_KEY="mihwar.display.v1";
+const LEGACY_DISPLAY_PREFERENCES_KEY="mihwar-development-display-v1";
+const displayThemes=new Set(["auto","dark","light","blue","maroon"]);
+function readDisplayPreferences(){
+  try{
+    const raw=localStorage.getItem(DISPLAY_PREFERENCES_KEY)||localStorage.getItem(LEGACY_DISPLAY_PREFERENCES_KEY);
+    if(!raw)return {language:"ar",theme:"dark"};
+    const value=JSON.parse(raw);
+    return {
+      language:value&&value.language==="en"?"en":"ar",
+      theme:value&&displayThemes.has(value.theme)?value.theme:"dark"
+    };
+  }catch(error){
+    console.error("Could not read display preferences:",error);
+    if(window.MihwarDevelopmentMode?.enabled)window.MihwarDevelopmentMode.showStorageError();
+    return {language:"ar",theme:"dark"};
+  }
 }
+const initialDisplayPreferences=readDisplayPreferences();
+let language=initialDisplayPreferences.language;
+let themeChoice=initialDisplayPreferences.theme;
+const AUTO_DAY_START=6,AUTO_NIGHT_START=18;
+function themeForLocalTime(choice=themeChoice,date=new Date()){
+  if(choice!=="auto")return displayThemes.has(choice)?choice:"dark";
+  const hour=Number(new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hour12:false,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}).format(date));
+  return hour>=AUTO_DAY_START&&hour<AUTO_NIGHT_START?"light":"dark";
+}
+function resolvedTheme(choice=themeChoice){return themeForLocalTime(choice,new Date());}
+globalThis.MihwarTheme=Object.freeze({themeForLocalTime,resolvedTheme});
+function saveDisplayPreferences(){
+  try{
+    const value={language,theme:themeChoice};
+    localStorage.setItem(DISPLAY_PREFERENCES_KEY,JSON.stringify(value));
+    if(window.MihwarDevelopmentMode?.enabled){
+      window.MihwarDevelopmentMode.saveDisplayPreferences({language,theme:resolvedTheme(themeChoice)});
+      window.MihwarDevelopmentMode.clearStorageError();
+    }
+  }catch(error){
+    console.error("Could not save display preferences:",error);
+    if(window.MihwarDevelopmentMode?.enabled)window.MihwarDevelopmentMode.showStorageError();
+  }
+}
+function applyTheme(choice=themeChoice,persist=true){
+  themeChoice=displayThemes.has(choice)?choice:"dark";
+  document.body.dataset.theme=resolvedTheme(themeChoice);
+  if(document.documentElement&&document.documentElement.style)document.documentElement.style.colorScheme=resolvedTheme(themeChoice)==="light"?"light":"dark";
+  if(persist)saveDisplayPreferences();
+}
+applyTheme(themeChoice,false);
+function refreshAutoTheme(){
+  if(themeChoice!=="auto")return;
+  const next=resolvedTheme("auto");
+  if(document.body.dataset.theme!==next)applyTheme("auto",false);
+}
+if(typeof setInterval==="function")setInterval(refreshAutoTheme,30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshAutoTheme();});
+const appScreens = new Set(["day","week","month","year","activities","tasks","habits","paths","goals","notes","organizer","settings","document","sharing","preview"]);
+function canonicalScreen(value){return value==="activities"?"tasks":appScreens.has(value)?value:"day";}
+function screenFromHash(hash) {return canonicalScreen(hash.replace(/^#/,""));}
 let screen = screenFromHash(window.location.hash);
 const screenScrollPositions = new Map();
 let direction = "flow";
@@ -87,6 +140,66 @@ const dialogContent = document.querySelector("#dialog-content");
 let screenTransitionTimer=0;
 const button = (label, action, cls="secondary") => `<button class="${cls}" data-action="${action}">${t(label)}</button>`;
 const header = (title, sub) => `<div class="page-head"><div><p class="eyebrow">${t("designLab")}</p><h1>${t(title)}</h1><p class="sub">${t(sub)}</p></div><span class="tag">${t("fictional")}</span></div>`;
+function displaySettingsView(){
+  const ar=language==="ar";
+  const themes=[
+    {id:"auto",label:ar?"تلقائي":"Auto",hint:ar?"نهاري ٦–٦، ليلي بعدها":"Day 6–18, night after",icon:"◐"},
+    {id:"dark",label:ar?"داكن":"Dark",hint:ar?"هادئ للعمل الليلي":"Calm at night",icon:"☾"},
+    {id:"light",label:ar?"فاتح":"Light",hint:ar?"واضح في النهار":"Clear by day",icon:"☀"},
+    {id:"blue",label:ar?"أزرق":"Blue",hint:ar?"هادئ وبارد":"Cool and quiet",icon:"◈"},
+    {id:"maroon",label:ar?"عنابي":"Maroon",hint:ar?"دافئ وخاص":"Warm and personal",icon:"✦"}
+  ];
+  return `<section class="display-settings" data-display-settings aria-labelledby="display-settings-title">
+    <div class="display-settings-head"><div><p class="studio-eyebrow">${ar?"المظهر واللغة":"Appearance and language"}</p><h2 id="display-settings-title">${ar?"اضبط مِحوَر كما يناسبك":"Make Mihwer yours"}</h2><p>${ar?"تُحفظ هذه الخيارات على هذا الجهاز وتُطبق فوراً على كل الشاشات.":"These choices are saved on this device and apply across every screen."}</p></div><span class="display-current" data-display-current>${ar?"المظهر الحالي":"Current"} · ${themeChoice==="auto"?`${themes[0].label} · ${resolvedTheme()==="light"?(ar?"نهاري":"Day"):(ar?"ليلي":"Night")}`:themes.find(option=>option.id===themeChoice)?.label||themes[1].label}</span></div>
+    <div class="display-settings-grid">
+      <fieldset class="display-language"><legend>${ar?"اللغة":"Language"}</legend><div class="display-language-choice"><button type="button" class="${language==="ar"?"is-active":""}" data-display-language="ar" aria-pressed="${language==="ar"}"><b>العربية</b><small>RTL · واجهة عربية</small></button><button type="button" class="${language==="en"?"is-active":""}" data-display-language="en" aria-pressed="${language==="en"}"><b>English</b><small>LTR · English interface</small></button></div></fieldset>
+      <fieldset class="display-theme"><legend>${ar?"المظهر":"Theme"}</legend><div class="theme-choice-grid">${themes.map(option=>`<button type="button" class="theme-choice ${themeChoice===option.id?"is-active":""}" data-display-theme="${option.id}" aria-pressed="${themeChoice===option.id}"><i class="theme-swatch theme-swatch-${option.id}" aria-hidden="true">${option.icon}</i><span><b>${option.label}</b><small>${option.hint}</small></span></button>`).join("")}</div></fieldset>
+    </div>
+    <p class="display-settings-note"><span aria-hidden="true">✦</span> ${ar?"الوضع التلقائي يتبع الوقت المحلي: نهاري من ٦ صباحاً إلى ٦ مساءً، وليلي بعد ذلك. الاختيار اليدوي يبقى محفوظاً.":"Auto follows local time: daylight from 6am to 6pm, night after. A manual choice stays saved."}</p>
+  </section>`;
+}
+function settingsHubView(){
+  const ar=language==="ar",user=window.MihwarAuth?.state?.session?.user;
+  const logCount=globalThis.MihwerSystemLog?.entries?.length||0;
+  return `<section class="settings-hub" aria-labelledby="settings-hub-title">
+    <div class="settings-hub-head"><div><p class="studio-eyebrow">${ar?"مركز الإدارة":"Control centre"}</p><h2 id="settings-hub-title">${ar?"كل ما تحتاجه في مكان واحد":"Everything in one place"}</h2><p>${ar?"روابط مباشرة للوظائف القائمة؛ لا تُنقل السجلات ولا تتغير صلاحياتها.":"Direct links to existing functions; records and permissions stay where they are."}</p></div><span class="display-current">${logCount} ${ar?"حدث" : "events"}</span></div>
+    <div class="settings-hub-grid">
+      <article class="settings-hub-card"><span class="settings-hub-icon" aria-hidden="true">◎</span><div><h3>${ar?"الحساب والجلسة":"Account and session"}</h3><p>${user?`${ar?"مسجّل الدخول باسم":"Signed in as"} <bdi dir="ltr">${esc(user.email||user.phone||"")}</bdi>`:(ar?"الجلسة تدار من الشريط العلوي.":"Your session is managed from the top bar.")}</p><div class="options"><button class="secondary" type="button" data-screen="settings">${ar?"الإعدادات" : "Settings"}</button></div></div></article>
+      <article class="settings-hub-card"><span class="settings-hub-icon" aria-hidden="true">✓</span><div><h3>${ar?"السجلات والإنجازات":"Records and achievements"}</h3><p>${ar?"راجع مهامك وعاداتك وملاحظاتك ومساراتك وسجلّك الزمني من مصادرها.":"Review tasks, habits, notes, paths and your timeline at their source."}</p><div class="options"><button class="secondary" type="button" data-screen="tasks">${ar?"المهام" : "Tasks"}</button><button class="secondary" type="button" data-screen="habits">${ar?"العادات" : "Habits"}</button><button class="secondary" type="button" data-screen="notes">${ar?"الملاحظات" : "Notes"}</button><button class="secondary" type="button" data-screen="paths">${ar?"المسارات والإنجازات" : "Paths and achievements"}</button><button class="secondary" type="button" data-screen="organizer">${ar?"المشتريات والاشتراكات" : "Shopping and subscriptions"}</button></div></div></article>
+      <article class="settings-hub-card"><span class="settings-hub-icon" aria-hidden="true">⌁</span><div><h3>${ar?"الخصوصية والمشاركة":"Privacy and sharing"}</h3><p>${ar?"راجع ما تختار مشاركته. المشاركة الفعلية تبقى معطّلة حتى اعتماد سياستها.":"Review what you choose to share. Real sharing stays disabled until its policy is approved."}</p><div class="options"><button class="secondary" type="button" data-screen="sharing">${ar?"فتح الخصوصية" : "Open privacy"}</button></div></div></article>
+      <article class="settings-hub-card settings-hub-data"><span class="settings-hub-icon" aria-hidden="true">⇩</span><div><h3>${ar?"البيانات والنسخ الاحتياطي":"Data and backup"}</h3><p>${ar?"نسخة JSON من إعدادات هذا الجهاز وسجل الجلسة فقط. بيانات الحساب الأصلية لا تُنسخ من هنا.":"A JSON copy of this device's settings and session log only. Server account data is not copied here."}</p><div class="options"><button class="secondary" type="button" data-settings-export>${ar?"تنزيل نسخة محلية" : "Download local copy"}</button><button class="secondary" type="button" data-screen="week">${ar?"مراجعة الرحلة" : "Review journey"}</button></div></div></article>
+    </div>
+    <details class="settings-log"><summary>${ar?"سجل الجلسة":"Session log"} · ${logCount}</summary><p>${ar?"الأحداث المسجلة على هذا الجهاز خلال الجلسة الحالية.":"Events recorded on this device during this session."}</p>${globalThis.MihwerSystemLog?.view?.()||""}</details>
+  </section>`;
+}
+document.addEventListener("click", event => {
+  const exportButton = event.target.closest("[data-settings-export]");
+  if (!exportButton) return;
+  try {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      language, theme: themeChoice,
+      sessionLog: globalThis.MihwerSystemLog?.entries || []
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "mihwar-local-settings.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    console.error("Could not export local settings:", error);
+  }
+});
+
+function settingsView(){
+  const ar=language==="ar";
+  return `<div class="page-head settings-head"><div><p class="eyebrow">${t("designLab")}</p><h1>${ar?"الإعدادات":"Settings"}</h1><p class="sub">${ar?"المظهر واللغة والحساب والسجلات والبيانات.":"Appearance, language, account, records and data."}</p></div></div>
+    <div class="settings-layout">${displaySettingsView()}${settingsHubView()}</div>`;
+}
 const levels = () => `<div class="levels" aria-label="${t("journey")}">${["day","week","month","year"].map(id=>`<button data-screen="${id}" class="${screen===id?"active":""}" ${screen===id?'aria-current="page"':""}>${t(id)}</button>`).join("")}</div>`;
 const roadPaths = {flow:"M 500 0 C 720 70 280 150 500 210 S 720 310 500 390 S 280 490 500 560",map:"M 500 0 C 250 65 250 160 500 210 S 750 345 500 390 S 250 500 500 560",density:"M 500 0 C 650 70 350 140 500 210 C 780 250 220 340 500 390 C 650 440 350 510 500 560"};
 function road() { return `<svg class="road" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true"><path d="${roadPaths[direction]}"/><path class="trail" pathLength="1000" d="${roadPaths[direction]}"/></svg>`; }
@@ -113,6 +226,18 @@ function dayStations() {
     </div>`;
   }).join("")}</div>`;
 }
+function journeyHeroMetrics(entries){
+  if(!Array.isArray(entries)||!entries.length)return "";
+  const done=entries.filter(entry=>entry.status==="completed").length;
+  const tasks=entries.filter(entry=>["serverTask","task"].includes(entry.sourceType)).length;
+  const remaining=Math.max(0,entries.length-done);
+  const ar=language==="ar";
+  return `<div class="journey-hero-metrics" role="list" aria-label="${ar?"ملخص اليوم":"Today's summary"}">
+    <span role="listitem"><b>${done}/${entries.length}</b><small>${ar?"محطات مكتملة":"stops complete"}</small></span>
+    <span role="listitem"><b>${tasks}</b><small>${ar?"مهام اليوم":"today's tasks"}</small></span>
+    <span role="listitem"><b>${remaining}</b><small>${ar?"متبقية":"remaining"}</small></span>
+  </div>`;
+}
 function scenery() {
   return `<div class="landscape" aria-hidden="true"><div class="horizon-sun"></div><svg viewBox="0 0 1000 135" preserveAspectRatio="none"><path class="mountain-far" d="M0 114 L150 66 242 91 405 17 510 74 615 48 745 101 862 50 1000 96 1000 135 0 135Z"/><path class="mountain-near" d="M0 122 L115 98 215 110 340 67 455 111 570 79 706 117 835 76 1000 118 1000 135 0 135Z"/></svg><span class="sun-label">${t("dawn")}</span></div>`;
 }
@@ -121,7 +246,9 @@ function loadedPeriodSummary(start,end) {
   const result=MihwerProgressEngine.summarizeLoadedDays(loaded,{start,end,today:zoneDate()});
   const line=(key,stats)=>`<p>${t(key)}: ${stats.ratio===null?t("weekNoTasks"):`<b dir="ltr">${stats.complete}/${stats.eligible} · ${Math.round(stats.ratio*100)}%</b>`}</p>`;
   const recurring=typeof recurringPeriodSummary==="function"?recurringPeriodSummary(start,end):"";
-  return `<section class="summary-card" data-period-summary><p>${t("periodLoaded")}: ${result.loadedDays}</p>${line("periodTasks",result.tasks)}${line("periodHabits",result.traditionalHabits)}${recurring}<details class="utility-details"><summary>${language==="ar"?"مصدر النسبة":"Progress source"}</summary><p>${t("periodSource")}</p></details></section>`;
+  const taskPercent=result.tasks.ratio===null?"—":`${Math.round(result.tasks.ratio*100)}%`;
+  const habitPercent=result.traditionalHabits.ratio===null?"—":`${Math.round(result.traditionalHabits.ratio*100)}%`;
+  return `<section class="summary-card period-metrics-card" data-period-summary><div class="period-hero-metrics" role="list" aria-label="${language==="ar"?"ملخص الفترة":"Period summary"}"><span role="listitem"><b>${result.loadedDays}</b><small>${t("periodLoaded")}</small></span><span role="listitem"><b>${taskPercent}</b><small>${t("periodTasks")}</small></span><span role="listitem"><b>${habitPercent}</b><small>${t("periodHabits")}</small></span></div><p>${t("periodLoaded")}: ${result.loadedDays}</p>${line("periodTasks",result.tasks)}${line("periodHabits",result.traditionalHabits)}${recurring}<details class="utility-details"><summary>${language==="ar"?"مصدر النسبة":"Progress source"}</summary><p>${t("periodSource")}</p></details></section>`;
 }
 function periodDayState(date) {
   if(date>zoneDate())return {state:"future",label:"weekFuture"};
@@ -221,16 +348,32 @@ function pathsView() {
   let data=[["interests","interestsDesc","✳"],["learning","learningDesc","✦"],["skills","skillsDesc","◌"],["projects","projectsDesc","◈"],["practices","practicesDesc","✓"],["achievements","achievementsDesc","✧"]];
   return header("pathsTitle","pathsSub")+`<div class="grid">${data.map(([name,desc,icon])=>`<button class="tile" data-path="${name}"><span class="big">${icon}</span><h3>${t(name)}</h3><small>${t(desc)}</small></button>`).join("")}</div><div class="divider"></div><section class="panel"><h3>${t("storyNote")}</h3><p class="muted">${t("pathDetail")}</p>${button("journey","day")}</section>`;
 }
+function centerHabitTracker() {
+  document.querySelectorAll("#view .habit-grid-scroll").forEach(grid=>{
+    const selected=grid.querySelector(".habit-grid-date.is-selected");
+    if(!selected||!grid.getClientRects().length)return;
+    const bounds=grid.getBoundingClientRect(),dateBounds=selected.getBoundingClientRect();
+    const labelWidth=grid.querySelector(".habit-grid-row > strong")?.getBoundingClientRect().width||0;
+    const offset=getComputedStyle(grid).direction==="rtl"?-labelWidth/2:labelWidth/2;
+    grid.scrollBy({left:dateBounds.left+dateBounds.width/2-(bounds.left+bounds.width/2+offset),behavior:"instant"});
+  });
+}
 function render() {
   const taskSlice=window.MihwarTaskSlice;
   const journeyScreen=["day","week","month","year"].includes(screen);
-  const modulePage=screen==="paths"||screen==="goals"?"goals":screen==="notes"?"notes":screen==="organizer"?"organizer":null;
-  const serverScreen=Boolean(taskSlice&&(journeyScreen||screen==="activities"||modulePage));
+  const modulePage=screen==="paths"||screen==="goals"?"goals":screen==="notes"?"notes":screen==="organizer"?"organizer":screen==="settings"?"settings":null;
+  const serverScreen=Boolean(taskSlice&&(journeyScreen||screen==="activities"||screen==="tasks"||screen==="habits"||modulePage));
+  const serverJourney=Boolean(taskSlice&&journeyScreen);
+  const journeyBlocked=serverJourney&&taskSlice.state?.auth!=="authenticated";
   if(journeyScreen)taskSlice?.setPeriodForScreen?.(screen);
+  else if(screen==="tasks")(taskSlice?.setTaskSurface||taskSlice?.setTasksSurface)?.();
+  else if(screen==="habits")(taskSlice?.setHabitSurface||taskSlice?.setHabitsSurface)?.();
   else if(screen==="activities")taskSlice?.setActivitiesSurface?.();
   document.documentElement.lang=language; document.documentElement.dir=language==="ar"?"rtl":"ltr";
   document.body.classList.toggle("journey-day",screen==="day"&&!serverScreen);
   document.body.classList.toggle("journey-period",["week","month","year"].includes(screen));
+  document.body.classList.toggle("journey-server",serverJourney);
+  document.body.classList.toggle("module-server",Boolean(serverScreen&&!serverJourney));
   document.body.classList.add("journey-worldwide");
   document.querySelectorAll("[data-text]").forEach(el=>el.textContent=t(el.dataset.text));
   document.querySelectorAll("[data-text-aria]").forEach(el=>el.setAttribute("aria-label",t(el.dataset.textAria)));
@@ -238,28 +381,55 @@ function render() {
   document.querySelector(".topbar")?.removeAttribute("inert");
   document.querySelector(".mobile-nav")?.removeAttribute("inert");
   document.querySelectorAll(".main-nav button,.mobile-nav button").forEach(control=>{control.disabled=false;});
-  document.querySelectorAll(".top-actions button").forEach(control=>{control.disabled=serverScreen;});
+  document.querySelectorAll(".top-actions button").forEach(control=>{control.disabled=serverScreen&&control.id!=="open-settings";});
+  document.querySelector("#open-settings")?.classList.toggle("active",screen==="settings");
   document.querySelectorAll(".notice,#scenic-disclosure").forEach(el=>{el.style.display=serverScreen?"none":"";});
   if(serverScreen){
     const modulePages={
-      goals:{title:language==="ar"?"أهدافي ومشاريعي":"My goals and projects",keys:["projects","goals","project-milestones","goal-project-links"]},
-      notes:{title:language==="ar"?"ملاحظاتي وأفكاري":"My notes and ideas",keys:["notes"]},
-      organizer:{title:language==="ar"?"المشتريات والاشتراكات":"Shopping and subscriptions",keys:["shopping-lists","shopping-items","subscriptions","subscription-occurrences"]}
+      goals:{title:language==="ar"?"مسارات الرحلة وأهدافها":"Journey paths and goals",keys:["locations","journey-paths","stations","station-tasks","projects","goals","project-milestones","goal-project-links","goal-task-links","goal-habit-links"]},
+      notes:{title:language==="ar"?"ملاحظاتي وأفكاري":"My notes and ideas",keys:["notes","note-goal-links","note-task-links","note-project-links"]},
+      organizer:{title:language==="ar"?"المشتريات والاشتراكات":"Purchases and subscriptions",keys:["finance"]},
+      settings:{title:language==="ar"?"إعدادات الحساب":"Account settings",keys:["user-preferences"]}
     };
     const page=modulePages[modulePage];
     const content=page
-      ? `<div class="page-head"><div><p class="eyebrow">${language==="ar"?"من سجلاتك الأصلية":"From your source records"}</p><h1>${esc(page.title)}</h1></div></div>${taskSlice.renderModulePage?.(page.keys)||taskSlice.render()}`
+      ? `<div class="page-head"><div><p class="eyebrow">${language==="ar"?"من سجلاتك الأصلية":"From your source records"}</p><h1>${esc(page.title)}</h1></div></div>${modulePage==="settings"?displaySettingsView():""}${taskSlice.renderModulePage?.(page.keys)||taskSlice.render()}`
       : taskSlice.render();
-    view.innerHTML=`<div data-backend-task-slice>${content}</div><section class="progress-settings-entry"><button type="button" class="secondary" data-utility="settings">${language==="ar"?"الإعدادات والإحصائيات":"Settings & progress"}</button></section>`;
+    const journeyNavigation=journeyBlocked
+      ? `<nav class="levels journey-period-navigation" aria-label="${language==="ar"?"فترات رحلتي":"Journey periods"}">${["day","week","month","year"].map(period=>`<button type="button" data-screen="${period}" class="${screen===period?"active":""}" ${screen===period?'aria-current="page"':""}>${t(period)}</button>`).join("")}</nav>`
+      : "";
+    const serverRoad=serverJourney&&screen==="day"&&!journeyBlocked&&typeof dayStations==="function"&&typeof scenery==="function"&&Array.isArray(window.MihwerServerRouteEntries?.());
+    document.body.classList.toggle("journey-day",serverRoad);
+    const roadEntries=serverRoad?window.MihwerServerRouteEntries?.()||[]:[];
+    const journeyMetrics=serverRoad?journeyHeroMetrics(roadEntries):"";
+    const road=serverRoad
+      ? `<div class="day-experience server-road"><section class="day-hero" aria-label="${t("dayTitle")}">${scenery()}<div class="hero-welcome"><p class="eyebrow">${esc(selectedDate)}</p><h1>${typeof dayGreeting==="function"?dayGreeting():t("dayTitle")}</h1>${journeyMetrics}<button class="journey-manage" type="button" data-screen="tasks">${language==="ar"?"إدارة المهام":"Manage tasks"} <span aria-hidden="true">↗</span></button></div>${dayStations()}</section></div>`
+      : "";
+    const journeyContent=serverJourney
+      ? `<div class="journey-product journey-product-${screen}" data-journey-period="${screen}">${journeyNavigation}${road}<div data-backend-task-slice>${content}</div></div>`
+      : `<div data-backend-task-slice>${content}</div>`;
+    const moduleContent=serverScreen&&!serverJourney
+      ? `<div class="module-product module-product-${modulePage||screen}" data-product-screen="${modulePage||screen}"><div data-backend-task-slice>${content}</div></div>`
+      : journeyContent;
+    view.innerHTML=moduleContent;
+    if(serverRoad&&typeof livingMount==="function"){
+      livingMount();
+      document.querySelectorAll(".server-road .journey-utility,.server-road .journey-sleep-quick,.server-road .journey-route-tools,.server-road .extended-journey,#view > .journey-utility").forEach(element=>element.remove());
+      document.querySelectorAll("#scenic-disclosure").forEach(element=>{element.style.display="none";});
+    }
   }else{
     const preview=taskSlice?`<p class="disabled-note" data-journey-preview role="status">${language==="ar"?"معاينة محلية للواجهة الأصلية؛ عناصرها ليست بيانات محفوظة في الخادم.":"Local preview of the original interface; its items are not server-saved data."} <button class="secondary" data-screen="activities">${language==="ar"?"المهام والعادات المحفوظة":"Saved tasks and habits"}</button></p>`:"";
-    view.innerHTML = preview+(["day","week","month","year"].includes(screen)?journey():screen==="document"?documentView():screen==="sharing"?sharingView():screen==="preview"?previewView():screen==="activities"&&typeof activitiesView==="function"?activitiesView():screen==="organizer"&&typeof organizerView==="function"?organizerView():pathsView());
+    if (screen === "tasks" && typeof globalThis.setActivityFilter === "function") globalThis.setActivityFilter("tasks");
+    if (screen === "habits" && typeof globalThis.setActivityFilter === "function") globalThis.setActivityFilter("habits");
+    view.innerHTML = preview+(["day","week","month","year"].includes(screen)?journey():screen==="settings"?settingsView():screen==="document"||screen==="notes"?documentView():screen==="sharing"?sharingView():screen==="preview"?previewView():(screen==="activities"||screen==="tasks"||screen==="habits")&&typeof activitiesView==="function"?activitiesView():screen==="organizer"&&typeof organizerView==="function"?organizerView():pathsView());
     if (typeof livingMount === "function") livingMount();
     const route=scrollRouteForCurrentScreen();
     if(route&&!route.root.matches(".journey-viewport")&&!route.items.some(item=>item.classList.contains("is-focused"))){
       focusScrollRoute(route,scrollRouteIndex(route),false);
     }
   }
+  if(screen==="activities")document.querySelectorAll("#view .activity-progress-card").forEach(card=>globalThis.MihwerProgressHeatmap?.animate(card,language));
+  if(screen==="activities")centerHabitTracker();
 }
 const scrollRouteTypes=[
   {root:".journey-viewport",item:".route-row"},
@@ -417,6 +587,7 @@ function go(next,updateHistory=true) {
   }
   window.scrollTo(0,next==="day"?0:screenScrollPositions.get(next)||0);
 }
+window.addEventListener("mihwar:authenticated",()=>go("day"));
 function restoreHashScreen() {
   const next=screenFromHash(window.location.hash);
   if(next===screen)return;
@@ -426,6 +597,30 @@ function restoreHashScreen() {
 window.addEventListener("hashchange",restoreHashScreen);
 window.addEventListener("popstate",restoreHashScreen);
 function openDialog(title, html) { dialogTitle.textContent=t(title); dialogContent.innerHTML=html; if(!dialog.open)dialog.showModal(); }
+document.addEventListener("click",event=>{
+  const utility=event.target.closest("[data-utility]");
+  if(utility?.dataset.utility==="settings"){
+    event.preventDefault();
+    if(dialog.open)dialog.close();
+    go("settings");
+  }
+});
+document.addEventListener("click",event=>{
+  const theme=event.target.closest("[data-display-theme]");
+  if(theme){
+    event.preventDefault();
+    applyTheme(theme.dataset.displayTheme);
+    render();
+    return;
+  }
+  const locale=event.target.closest("[data-display-language]");
+  if(locale){
+    event.preventDefault();
+    language=locale.dataset.displayLanguage==="en"?"en":"ar";
+    saveDisplayPreferences();
+    render();
+  }
+});
 document.addEventListener("click", event => {
   const target=event.target.closest("[data-screen],[data-action],[data-direction],[data-path],[data-complete],[data-period-date]");
   if (!target) return;
@@ -445,15 +640,18 @@ document.addEventListener("click", event => {
     let action=target.dataset.action;
     if (action==="moment") openDialog("momentTitle",`<p class="eyebrow">${t("fictional")}</p><h3>${t("shareMoment")}</h3><p class="sub">${t("shareMomentDesc")}</p><div class="divider"></div><div class="options">${button("writeMoment","document","primary")}${button("previewShare","preview")}</div>`);
     else if(action==="fake") openDialog("media",`<p>${t("fakeAction")}</p>`);
-    else if(action==="new-task"){quickTaskCreate();return;}
+    else if(action==="new-task"){quickTaskCreate(target.dataset.quickKind==="habit"?"habit":undefined);return;}
     else if(action==="new-extended-task"){extendedCreate();return;}
     else if(action==="new-habit"){habitCreate();return;}
     else { if(dialog.open)dialog.close(); go(action); }
   }
 });
 document.addEventListener("change", event => {
-  if(event.target.id==="language"){language=event.target.value;render();}
-  if(event.target.id==="theme")document.body.dataset.theme=event.target.value;
+  if(event.target.matches('input[name="tracker-view"]')&&event.target.value==="habits")centerHabitTracker();
+  if(event.target.id==="language"||event.target.id==="theme"){
+    if(event.target.id==="language"){language=event.target.value==="en"?"en":"ar";saveDisplayPreferences();render();}
+    else applyTheme(event.target.value);
+  }
   if(event.target.id==="selected-date" && event.target.value){selectedDate=event.target.value;render();}
   if(event.target.name==="privacy")privacy=event.target.value;
   if(event.target.dataset.field)event.target.checked?shown.add(event.target.dataset.field):shown.delete(event.target.dataset.field);
@@ -481,7 +679,6 @@ document.addEventListener("click",event=>{
 });
 document.querySelector("#open-search").addEventListener("click",()=>openDialog("search",`<p class="sub">${t("searchDesc")}</p><label class="field">${t("search")}<input id="design-search" placeholder="${t("searchPlaceholder")}"></label><div id="search-results" class="dialog-list"></div>`));
 document.querySelector("#open-voice").addEventListener("click",()=>openDialog("voice",`<p>${t("voiceDesc")}</p>`));
-document.querySelector("#open-add").addEventListener("click",()=>quickTaskCreate());
 document.querySelector("#dialog-close").addEventListener("click",()=>dialog.close());
 dialog.addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();dialog.close();}});
 document.addEventListener("DOMContentLoaded",render,{once:true});

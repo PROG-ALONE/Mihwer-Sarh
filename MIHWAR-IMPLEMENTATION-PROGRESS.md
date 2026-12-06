@@ -1,31 +1,114 @@
 # تقرير تقدم تنفيذ مِحوَر
 
+## آخر متابعة: مصادقة مِحوَر المستقلة — 23 نوفمبر 2026
+
+**الحالة: PARTIAL؛ لا يُعلن الجاهزية المستضافة.** أضيفت دورة واجهة مستقلة عبر Supabase Auth لمِحوَر (إنشاء حساب، OTP تأكيد البريد/الاستعادة، كلمة مرور، جلسة وخروج)، وتحقق خادمي من access token، وربط مستخدم Auth جديد بملف Mihwar مطابق للـ`sub`. لا تعتمد API على جلسة صَرح ولا تستخدم `service_role` في الواجهة. لا تُربط الحسابات التاريخية بالبريد ولا تُحذف بياناتها.
+
+- `npm test`: **270 اختباراً؛ 258 ناجحاً، 0 فشل، 12 متخطاة**.
+- `npm run test:api:local`: **11/11** على Supabase محلي معزول وهويتين.
+- `npm run test:db`: **184/184** عبر 9 ملفات pgTAP؛ شمل إنشاء ملفات Auth الجديدة، أولوية `sub`، واستمرار قيود بدء/انتهاء التجربة والتعليق.
+- `npm run test:storage:local`: **1/1** دورة مرفقات محلية مع عزل مستخدمين.
+- `npm run check:backend`, `npm run build`, و`git diff --check`: **PASS**.
+- واجهة دخول مِحوَر ظهرت محلياً بلا تجاوز أفقي عند 390×844 و768×1024 و1440×900. اختبارات JavaScript تحاكي تسجيل/تأكيد/استعادة/خروج؛ لم يُنفذ تسجيل أو بريد OTP حقيقي end-to-end لأن إعداد الاختبار المعزول يمنع signup.
+- استُخدمت قاعدة محلية معزولة فقط؛ لم تُقرأ/تُغيّر قاعدة أو أسرار أو إعدادات مستضافة أو Vercel أو DNS، ولم يحدث نشر.
+- حسابات Auth الجديدة تنشئ ملفاً مطابقاً UUID؛ لا يوجد crosswalk معتمد بين المعرفات التاريخية وAuth الجديد، لذلك استعادة بيانات الحساب القديم **BLOCKED** إلى أن يقدم مالك النظام ربطاً موثقاً.
+
+**تحديث القرار:** أُلغي اعتماد صَرح كموفر تسجيل دخول أو SSO لمِحوَر. تاريخياً كانت تقارير المرحلة السابقة تصنف SSO `BLOCKED`، لكنها لا تمثل المتطلب الحالي. سجلات التقدم أدناه تحفظ نتائجها الأصلية؛ هذا التحديث هو الحالة النافذة للمصادقة.
+
+## سجل سابق: تدقيق أدلة CRUD والعلاقات — 23 نوفمبر 2026
+
+**التجارة في صَرح:** `deno test supabase/tests/wayl-link.test.ts` نجح **3/3** باستخدام استجابات وهمية، دون طلبات دفع حقيقية. لم تُشغّل اختبارات SQL التجارية: فحص read-only لقاعدة Sarh المحلية وجد أن إضافة pgTAP غير موجودة؛ لم تُثبّت الإضافة أو تُعدّل قاعدة البيانات. لم تُنفّذ دورة شراء/Wayl/ترخيص فعلية أو اختباراً مستضافاً.
+
+### نتائج Browser E2E المحلية
+
+| الوحدة/المورد | عمليات UI فعلية وقراءة API | استمرار/علاقات/حدود | الحالة |
+|---|---|---|---|
+| رحلتي `journeys` | إنشاء رحلة من النموذج وقراءتها مجدداً بعد reload | ظهرت بيانات المصدر في Journey؛ فُحص العرض على اليوم والأسبوع والشهر والسنة. ظهور مهمة كان واضحاً بعد استقرار تحميل الرحلة، لا يُعد ذلك اختبار CRUD لكل أنواع الرحلة | PARTIAL |
+| المهام `tasks` | فُرض فشل شبكة على إنشاء مهمة من الشاشة | بقيت المسودة وظهر الخطأ دون نجاح؛ لم تثبت دورة حفظ/أرشفة/استعادة ناجحة بالمتصفح في هذه الجولة | PARTIAL |
+| العادات `habits` وسجلاتها | إنشاء سجل عادة وتحديثه؛ أرشفة/استعادة تعريف العادة | حُفظت حالة `paused` عبر الأرشفة والاستعادة المتكررتين؛ بقيت سجلات الإنجاز، وأُعيدت العادات القديمة ذات `status=archived` إلى `active` لأن حالتها السابقة غير مخزنة | PASS لدورة الأرشفة محلياً |
+| المواعيد `calendar-events` | إنشاء/تعديل/أرشفة/استعادة من تبويب الوحدات | أُعيد فحص API بعد كل انتقال؛ نموذج التكرار ظهر. لم أعد اختبار حالات التداخل أو توسعة occurrences | PARTIAL |
+| المشاريع والأهداف | إنشاء/تعديل/أرشفة/استعادة لكليهما في الواجهة | فُحص API بعد العمليات. اختُبرت علاقة مرحلة-مشروع وعلاقة ربط هدف-مشروع بالواجهة وAPI؛ لا تغطية كل الحقول | PARTIAL |
+| الدراسة والعمل | إنشاء/تعديل/أرشفة/استعادة مقرر؛ إضافة جلسة دراسة | ظهر نشاط المصدر في Journey. جلسة الدراسة إلحاقية ولا تدعم تعديل/أرشفة | PARTIAL |
+| الصحة: النشاط والنوم والوجبات | إضافة نشاط وتعديل النوم بعد الموافقة؛ دورة CRUD الكاملة للوجبات غير مثبتة، لكن أرشفتها واستعادتها مشمولة باختبار الموارد الاثني عشر | لا حذف فردي للنشاط؛ الحفظ مشروط بموافقة الصحة. اختُبرت بيانات محلية مصطنعة فقط | PARTIAL |
+| الصلاة | حفظ موافقة الاختيار ثم إنشاء/تعديل سجل الصلاة | ظهرت القراءة في Journey وثبتت استجابة API؛ الحفظ مشروط بموافقة منفصلة. لم يحدث حذف جماعي في E2E | PARTIAL |
+| الملاحظات والمرفقات | تعديل/أرشفة/استعادة ملاحظة؛ رفع ملف نصي وتنزيله وعرض metadata في API | ظهر المرفق بعد reload وبقي ارتباطه بالملاحظة؛ الحساب الثاني لم يرَ metadata أو الرابط، وكانت GET/DELETE للمعرّف الأجنبي 404. لم يُختبر upload بملفات متعددة الأنواع في المتصفح | PARTIAL |
+| الحسابات/التصنيفات/الميزانيات | إنشاء/تعديل/أرشفة/استعادة كل مورد | أكدت إعادة قراءة API التغييرات؛ لا معاملات دفع/مالية فعلية | PARTIAL |
+| قوائم وعناصر التسوق | إنشاء/تعديل/أرشفة/استعادة القائمة والعنصر | API أكد بقاء `list_id` بعد الاستعادة؛ اختبار API يغطي المستخدم الثاني والتزامن | PARTIAL |
+| الاشتراكات والاستحقاقات | إنشاء/تعديل اشتراك وإنشاء استحقاق مرة واحدة | API أكد الاستحقاق المفرد وعدم إنشاء transaction؛ محاولة التكرار لم تُنتج استحقاقاً ثانياً (لم أتعامل مع نص تنبيه الواجهة كدليل منفرد) | PARTIAL |
+| الإعدادات | تعديل اللغة والمنطقة الزمنية وبداية الأسبوع، ثم إعادة تحميل وقراءة API | حفظ القيم واستعادتها ثبت في API؛ لم تُختبر كل الخيارات | PARTIAL |
+| المعاملات المالية | عرض فقط | لا إنشاء/تعديل/حذف؛ هذا حظر مقصود لحماية دفتر الأستاذ | PASS للقراءة فقط |
+
+**الأرشيف والاستعادة:** PASS محلياً للموارد الاثني عشر المشمولة: العادات، المواعيد، المشاريع، الأهداف، المقررات، الوجبات، الملاحظات، الحسابات، التصنيفات، الميزانيات، قوائم التسوق، وعناصرها. أكد Browser E2E عدم ظهور المؤرشف في النشط وظهوره في الأرشيف، ثم استعادته مرة واحدة بعد إعادة التحميل. اختبار Supabase المحلي أثبت الاحتفاظ بتاريخ العادة وعلاقة مرحلة المشروع و`list_id` لعنصر التسوق، وعزل المالك، ورفض تحديث نسخة متقادمة في سباق متزامن. لا تحتاج هذه الإصلاحات إلى migration.
+
+**حالة العادة تحديداً:** الأرشفة الجديدة تغيّر `deleted_at` فقط وتحافظ على `status`، بما فيه `paused`؛ اختُبرت دورة التكرار مرتين. تبقى الاستعادة القديمة للسجلات التي لا تحمل إلا `status=archived` إلى `active` لأن الحالة السابقة غير قابلة للاستنتاج. اختبار API الإضافي يستخدم يوماً صالحاً غير مستقبلي، وفق تحقق قاعدة البيانات لسجلات العادات.
+
+**التجربة والاستجابة:** فشل شبكة مصطنع على إنشاء مهمة أظهر رسالة خطأ، ولم يظهر إشعار نجاح، وبقي نص النموذج دون تعديل. وجد الاختبار عيباً آخر: عند فتح محرر سجل من شاشة الأنشطة كان النموذج نفسه يُرسم مرتين (في الوحدة وفي Journey). أصلح بعزل عرض المحرر عن Journey في شاشة الوحدات، وأضيف اختبار يمنع التكرار. قبل الإصلاح كان محدد النموذج يفشل بسبب العنصرين؛ بعد الإصلاح ظهر نموذج واحد واجتاز الاختبار.
+
+**Responsive:** عند 390×844 و768×1024 و1440×900 لم يظهر تجاوز أفقي في رحلتي/المهام والعادات/الشراء والاشتراكات. هذا قياس DOM محلي وليس فحصاً شاملاً لكل شاشة/جهاز أو قارئ شاشة.
+
+### مصفوفة CRUD حسب الوحدة
+
+الحالة هنا لا تعني اكتمال المنتج. اختبارات `npm run test:api:local` تغطي بعض تدفقات الوحدات بهويتين على قاعدة فعلية محلية؛ فحوص الإدخال والصفحات والأخطاء/العلاقات مشتركة أو ممثلة وليست شاملة لكل حقل أو وحدة. `Archive/Restore` لا ينطبق حيث لا يوجد حقل دورة حياة، ولا حذف صلب إلا عند ذكره.
+
+| الوحدة/المورد | Create | Read/List | Update | Archive/Delete/Restore | العزل والقيود والعلاقات | الحالة |
+|---|---|---|---|---|---|---|
+| بداية اليوم `daily-reflections` | مختبر محلياً | مختبر محلياً | مختبر محلياً | لا حذف فردي؛ تعديل السجل الفريد لليوم | ملكية وفريد اليوم؛ لا اختبار شامل لكل الحقول | PARTIAL |
+| العادات `habits` | مختبر محلياً | نشط/أرشيف مختبران | مختبر محلياً | أرشفة بـ`deleted_at` واستعادة الحالة السابقة | تحفظ الحالة الجديدة `paused`؛ السجلات القديمة ذات `status=archived` تعود إلى `active` لتعذر استنتاج حالتها | PASS لدورة الأرشفة محلياً |
+| سجلات العادات `habit-records` | مختبر API | مختبر مع سجل العادة | مختبر بإصدار متوقع | لا أرشفة/حذف فردي | منع التكرار وعزل المالك مختبران | PARTIAL |
+| المواعيد `calendar-events` | مختبر محلياً | نشط/أرشيف مختبران | تعديل الوقت والتكرار مختبر | أرشفة واستعادة | العلاقة بالرحلة محفوظة؛ تكرار المواعيد وتعارضها غير مكتملين | PARTIAL |
+| المشاريع `projects` | مختبر محلياً | نشط/أرشيف مختبران | مختبر محلياً | أرشفة واستعادة | علاقة المرحلة بقيت بعد أرشفة المشروع | PARTIAL |
+| الأهداف `goals` | مختبر محلياً | نشط/أرشيف مختبران | مختبر محلياً | أرشفة واستعادة | روابط المشاريع لا تُحذف؛ كل قواعد التقدم غير مغطاة | PARTIAL |
+| مراحل المشاريع `project-milestones` | مختبر محلياً | مختبر مع المشروع | تغطية تمثيلية | حالة `cancelled` بدلاً من حذف صلب | علاقة المرحلة بالمشروع اختُبرت مع الأرشيف | PARTIAL |
+| روابط الأهداف/المشاريع `goal-project-links` | إنشاء/قراءة فقط | قراءة من المصدر | غير مدعوم | append-only، لا حذف/استعادة | لا تعديل أو فك ربط من الواجهة | PARTIAL |
+| روابط الأهداف/المهام والعادات | غير مختبر واجهياً | غير مكتمل | غير مكتمل | غير متاح من واجهة السجل | روابط قاعدة/ API دون اختبار رحلة مستخدم كامل | NOT TESTED |
+| المقررات `study-courses` | مختبر محلياً | نشط/أرشيف مختبران | مختبر محلياً | أرشفة واستعادة | سجلات الجلسات لا تحذف | PARTIAL |
+| الدروس `study-lessons` | غير مختبر عبر واجهة كاملة | غير مكتمل | غير مكتمل | غير متاح | مورد API موجود؛ واجهة مستخدم شاملة غير مثبتة | NOT TESTED |
+| جلسات الدراسة والعمل `study-sessions` | إضافة مختبرة محلياً | قراءة | append-only مقصود | لا تعديل/حذف | لا حذف للسجل التاريخي | PARTIAL |
+| الأنشطة `activity-sessions` | إضافة مختبرة محلياً مع موافقة الصحة | قراءة | append-only مقصود | حذف جماعي للصحة فقط | لا حذف فردي؛ موافقة مطلوبة | PARTIAL |
+| النوم `sleep-records` | مختبر محلياً | قراءة | تعديل مختبر تمثيلي | لا أرشفة/حذف فردي | موافقة الصحة مطلوبة؛ تغطية كل الحقول ناقصة | PARTIAL |
+| الوجبات `meal-logs` | مختبر محلياً | نشط/أرشيف مختبران | مختبر محلياً | أرشفة واستعادة | تبقى مرتبطة بالرحلة؛ لا حذف فردي | PARTIAL |
+| الصلاة `prayer-records` | مختبر محلياً | قراءة | تحديث مختبر؛ حذف جماعي محمي | لا حذف فردي؛ RPC للحساب نفسه فقط | عزل مستخدمين اختُبر للحذف الجماعي | PARTIAL |
+| الملاحظات `notes` | مختبر محلياً | نشط/أرشيف مختبران | مختبر محلياً | أرشفة واستعادة | مرفقات/روابط تبقى؛ الاختبار الشامل للعلاقات ناقص | PARTIAL |
+| المرفقات `attachments` وروابطها | رفع Storage اختُبر سابقاً | تنزيل/قراءة خاصة | لا تعديل محتوى | حذف خاص بتأكيد، لا استعادة | اختبار Storage محلي سابق؛ لم يُعد في هذه الجولة | PARTIAL |
+| الحسابات المالية `financial-accounts` | مختبر محلياً | نشط/أرشيف مختبران | مختبر محلياً | أرشفة واستعادة | لا حذف صلب لحماية العلاقات | PARTIAL |
+| التصنيفات `finance-categories` | مختبر محلياً | نشط/أرشيف مختبران | مختبر محلياً | أرشفة واستعادة | قيود الحدود مختبرة جزئياً | PARTIAL |
+| الميزانيات وحدودها `budgets` | الميزانية مختبرة؛ حد الفئة غير مختبر واجهياً | القراءة متاحة | الميزانية مختبرة؛ الحد غير مثبت | أرشفة الميزانية فقط | العلاقة مع التصنيف/الحد غير مثبتة end-to-end | PARTIAL |
+| المعاملات المالية `financial-transactions` | محظور | قراءة فقط | محظور | محظور | API يمنع الكتابة لحماية دفتر الأستاذ | PASS |
+| الاشتراكات `subscriptions` | مختبر محلياً | مختبر محلياً | تعديل القيمة/الدورة مختبر | إلغاء الحالة؛ لا أرشفة/حذف صلب | مصدر الاستحقاق منفصل؛ بلا قيد مالي تلقائي | PARTIAL |
+| استحقاقات الاشتراكات `subscription-occurrences` | RPC ذري مختبر سابقاً | قراءة | انتقال حالة عبر RPC | لا حذف | منع التكرار/الملكية وفق RPC؛ واجهة دورة كاملة غير مكتملة | PARTIAL |
+| قوائم وعناصر التسوق | إنشاء/قراءة/تعديل مختبر محلياً | النشط والأرشيف | مختبر محلياً | أرشفة واستعادة واختبار التزامن | علاقة العنصر بالقائمة محفوظة؛ عزل مستخدم آخر مختبر | PARTIAL |
+| الإعدادات `user-preferences` | إنشاء/قراءة/تعديل | مختبر محلياً | تحديث نسخة متوقعة | لا أرشفة/حذف | سجل واحد مرتبط بالهوية الموثقة | PARTIAL |
+
+**القيود المشتركة:** API يشتق `owner_id` من الملف الشخصي الموثق ويرفضه في payload العميل؛ التحديثات تستخدم `version` متوقعاً. pagination بحدود API عامّة حتى 100، واختبار الصفحات/الفترات نجح للقراءة السنوية، لا لكل مورد. قيود PostgreSQL تتحقق من أنواع الحقول والعلاقات، لكن مصفوفة الاختبارات لا تغطي كل خطأ/علاقة لكل وحدة. لا تدعم كل الوحدات الحذف أو الاستعادة، عمداً.
+
 ## نتائج قبول المتصفح والزمن
 
 **الحالة: PARTIAL وغير جاهزة للإطلاق.** جرى الاختبار على Supabase محلي معزول `mihwer-isolated-test` باستخدام هويتي Auth مستقلتين حقيقيتين. لا يوجد عقد Sarh SSO معتمد؛ نتائج المحلي لا تثبت عزل Supabase المستضاف ولا تتيح ادعاء اكتمال المرحلة.
 
 | الوحدة/المسار | اختبار المتصفح المحلي المصادق | اختبار API/قاعدة البيانات | المتبقي |
 |---|---|---|---|
-| الأهداف والمشاريع (`#paths`) | إنشاء وتعديل وأرشفة وإعادة تحميل؛ التحقق من ظهور السجلات ومؤشر التقدم | API محلي بهويتين | لم تُختبر كل المسارات/الحقول الإضافية بالمتصفح |
-| العادات | إنشاء/تعديل التعريف وتسجيل الإنجاز؛ ظل السجل التاريخي كما هو بعد تعديل التعريف وإعادة التحميل | API وقيود الملكية محلياً | سلوك تعارض المواعيد لا ينطبق؛ تغطية كل الحالات الأخرى غير مكتملة |
-| المواعيد | إنشاء وتعديل الوقت والتكرار وإعادة التحميل؛ تعديل بطاقة المصدر من Journey | API محلي | كشف الاختبار أن المواعيد المتداخلة تُقبل بلا تنبيه/حظر، كما لا تُعرض occurrences للتكرار؛ لم تُفرض سياسة غير معتمدة |
-| الاشتراكات | إنشاء وتعديل التكرار والاستحقاق وإعادة التحميل؛ لا معاملة مالية عند الاستحقاق ولا تكرار ظاهر للـoccurrence | API وpgTAP للإدراج الذري ومنع التكرار | دورة التكرار الكاملة في المتصفح غير مكتملة |
-| بداية اليوم والدراسة | إنشاء/تعديل سجلات بداية اليوم والمقرر وجلسات الدراسة وإعادة التحميل | API محلي | بقية وحدات الدراسة غير مغطاة بالكامل في المتصفح |
-| الملاحظات والتسوق | CRUD في المتصفح؛ التسوق يشمل قائمة وعناصر متعددة، تعديل/إنجاز/أرشفة وإعادة التحميل | علاقات القائمة والعزل وإعادة القراءة محلياً | لا يوجد عقد idempotency لطلبات الإنشاء؛ لا يُدّعى اختبار إعادة المحاولة |
-| Journey (`#day/#week/#month/#year`) | مصدر حقيقي؛ فتح بطاقة عادة/موعد وتعديل سجل المصدر الأصلي؛ تحقق بعد reload من الفترات الأربع بلا نسخ مكررة | API محلي يغطي سجلات فعلية وحدود الفترات والترتيب | اختبار كل أنواع المصادر والفترات عبر المتصفح غير مكتمل |
-| الصحة/الصلاة/المرفقات | لم تُجرَ CRUD متصفح لهذه البيانات | Storage ودورة بيانات محلية؛ بعض اختبارات API الآلية لهاويات اصطناعية | اختبار المتصفح يتطلب موافقة صريحة للصحة/الصلاة، وتدفقات المرفقات لم تُغطّ متصفحياً |
+| الأهداف والمشاريع (`#paths`) | إنشاء/تعديل/أرشفة/استعادة في الوحدتين وإعادة قراءة API؛ فُحصت علاقة مرحلة-مشروع وربط هدف-مشروع | API محلي بهويتين | لا تغطية كل الحقول والعلاقات |
+| العادات | إنشاء/تعديل سجل الإنجاز؛ أرشفة/استعادة تعريف `paused` وإعادة تحميله | API وقيود الملكية محلياً؛ بقي سجل الإنجاز وتاريخه وحُفظت حالة `paused` عبر التكرار | CRUD العام للعادات غير مكتمل؛ الحالات التاريخية التي لا تحمل إلا `status=archived` لا تحفظ الحالة السابقة |
+| المواعيد | إنشاء/تعديل/أرشفة/استعادة من الواجهة؛ أُعيد فحص API بعد الانتقالات | API محلي؛ نموذج التكرار ظهر | لم تُختبر التداخلات أو توسعة occurrences |
+| الاشتراكات والاستحقاقات | إنشاء/تعديل اشتراك وإنشاء استحقاق؛ إعادة قراءة API وإعادة تحميل | لم ينشأ transaction مالي، ولم ينتج عن التكرار استحقاق ثانٍ | لا دورة تجارية حقيقية؛ تحقق الاستحقاق الكامل غير مختبر |
+| بداية اليوم والدراسة | سجل بداية اليوم ومقرر وجلسة دراسة؛ مقرر بدورة أرشفة/استعادة | API محلي؛ ظهرت مصادر في Journey | جلسات الدراسة إلحاقية؛ بقية الدراسة غير مغطاة |
+| الملاحظات والتسوق | ملاحظة وقائمة تسوق بدورة إنشاء/تعديل/أرشفة/استعادة؛ اختُبر عنصر منفرد | إعادة قراءة API؛ بقيت علاقة `list_id` بعد الاستعادة | لا يوجد عقد idempotency لإعادة محاولة الإنشاء |
+| Journey (`#day/#week/#month/#year`) | فُحص العرض على الفترات الأربع، وظهرت مصادر فعلية بعد تعديلها وإعادة التحميل | API محلي يغطي السجلات والفترات والترتيب | ليس اختبار CRUD لكل أنواع المصادر |
+| الصحة/الصلاة/المرفقات | إضافة نشاط؛ تعديل النوم والصلاة بعد الموافقة؛ رفع/تنزيل مرفق وإعادة تحميل الصفحة | API أثبت metadata بحالة `ready`؛ رفضت الهوية الثانية قراءة/تنزيل/حذف المرفق والبيانات الخاصة | لا CRUD كامل لكل سجل؛ موافقة مطلوبة للصحة والصلاة |
 
 ### نتائج التحقق القابلة لإعادة التشغيل
 
-- `npm test`: **235** اختباراً؛ **227 ناجحاً، 0 فاشل، 8 متخطاة** افتراضياً لاختبارات التكامل ذات الإعداد الصريح.
+- `npm test`: **250** اختباراً؛ **240 ناجحاً، 0 فشل، 10 متخطاة**.
 - `npm run test:backend`: **40**؛ **39 ناجحاً، 0 فاشل، 1 متخطى** (اختبار Storage المحلي شُغّل منفصلاً).
-- `npm run test:api:local`: **7/7 ناجحة**؛ 4 اختبارات API و3 اختبارات موارد/تسوق/Journey بهويتين Auth محليتين وقاعدة PostgreSQL فعلية. أكد اختبار التسوق منع التعديل والأرشفة العابرين للمستخدم برمز `409` وبقاء سجل المالك دون تغيير.
-- `npm run test:storage:local`: **1/1 ناجح**؛ الرفع والتنزيل والحذف، رفض النوع غير المسموح، تنظيف الفشل، ومنع قراءة/حذف كائن المستخدم الآخر مع استمرار وصول المالك.
-- `npm run test:db`: **8 ملفات pgTAP، 180/180 ناجحة** على `127.0.0.1:54332`. `npm run check:backend` و`npm run build`: ناجحان.
+- `npm run test:api:local`: **9/9 ناجحة** على Supabase المحلي المعزول بهويتين Auth.
+- `npm run test:db`: **180/180 assertion** عبر 8 ملفات على PostgreSQL المحلي المعزول `127.0.0.1:54332` (نتيجة سابقة؛ لم تتغير قاعدة الاختبار في هذه الجولة).
+- `npm run check:backend`, `npm run build`, و`git diff --check`: ناجحة.
 - اختبارات الزمن الموجهة: **36/36 ناجحة**. تغطي منتصف الليل UTC وبغداد، يوم DST بطول 23/25 ساعة في نيويورك، فجوة/ساعة مكررة في نيويورك ولندن، تواريخ التكرار، وحدود الأسبوع/الشهر/السنة. الفجوة المحلية تُرفض؛ الوقت المتكرر يختار اللحظة الأسبق بصورة ثابتة.
-- **دليل المتصفح:** تدفقات CRUD المذكورة أعلاه أُجريت بجلستين Auth محليتين حقيقيتين عند 390px و1440px. جُرّب المستخدم الثاني فلم يرَ سجلات الأول؛ API رفض تعديل سجل التسوق وأرشفتَه، ورفض تزوير المالك؛ بعد logout رُفضت العملية المحمية بـ401. عُرضت Journey بعد تعديل المصدر وإعادة التحميل. التقطت أدلة مرئية ضمن جلسة الاختبار، لكنها لم تُحفظ في المستودع.
+- **دليل المتصفح:** شُغّل `build-output/` عبر harness محلي بجلستين Auth محليتين عند 390×844 و768×1024 و1440×900؛ لم يظهر تجاوز أفقي في الشاشات المختبرة. الحساب الثاني لم يرَ سجلات الحساب الأول أو مرفقه/بياناته المالية والصحية/الصلاة، ورُفضت طلبات المرفق الأجنبي بـ404. فشل شبكة مصطنع عند إنشاء مهمة أبقى المسودة وأظهر الخطأ دون نجاح. لم يُختبر المتصفح المستضاف، ولم تُحفظ لقطات الأدلة في المستودع.
 
-**غير مكتمل:** قبول/تحذير تداخل المواعيد يحتاج قرار منتج، وظهور occurrences للمواعيد المتكررة غير منفذ. لم يكتمل CRUD المتصفح لكل الوحدات وخصوصاً الصحة/الصلاة والمرفقات. SSO ما زال fail-closed بـ503؛ لا اختبارات Auth/RLS/Storage مستضافة. لم تتغير `main` أو إعدادات Supabase المستضافة أو Production، ولم يحدث دمج أو نشر. راجع [نموذج أمن مِحوَر](./MIHWAR-SECURITY-MODEL.md) لعقد SSO المطلوب.
+**إضافة متابعة (23 نوفمبر 2026):** رُبط حذف الصحة والصلاة في الإعدادات بـRPCs ثابتة مشتقة من هوية الجلسة، مع تأكيد صريح؛ وحُمي حذف المرفق بتأكيد. تحقق الاختبار المحلي فعلياً من حذف بيانات المالك فقط وإبقاء بيانات مستخدم آخر. تظل الحركة حذفاً جماعياً لكل نوع لا حذفاً منفرداً لسجل صحي/صلاة؛ أنشطة الحركة والدراسة سجلات إلحاقية عمداً. لم تتغير المهاجرات أو صلاحيات RLS.
+
+**غير مكتمل:** قبول/تحذير تداخل المواعيد يحتاج قرار منتج، وظهور occurrences للمواعيد المتكررة غير منفذ. لم يكتمل CRUD المتصفح لكل الوحدات/الحقول؛ حالة الأرشفة والاستعادة للموارد الاثني عشر اجتازت التحقق المحلي، ولا يشمل ذلك Preview أو Production. SSO ما زال fail-closed بـ503؛ لا اختبارات Auth/RLS/Storage مستضافة. لم تتغير إعدادات Supabase المستضافة أو Production، ولم يحدث نشر. راجع [نموذج أمن مِحوَر](./MIHWAR-SECURITY-MODEL.md) لعقد SSO المطلوب.
 
 التغييرات البرمجية الحالية محدودة لإصلاح تحويل الوقت المحلي المكرر إلى UTC وإضافة اختبارات الحدود/DST، وتقوية إثبات رفض الأرشفة العابرة للمستخدم في اختبار التسوق، واختبار رفض حذف مرفق/كائن المستخدم الآخر. لا migrations جديدة.
 
@@ -469,3 +552,332 @@
 - قيم `MIHWAR_SUPABASE_URL` و`MIHWAR_SUPABASE_ANON_KEY` إعدادات تشغيل مطلوبة للـAPI، لكن لا توجد قيم أو أسرار في المشروع. مفتاح الخدمة غير مستخدم في الواجهة أو الشيفرة.
 - لا تُرحّل بيانات `localStorage` تلقائياً، ولا تُعرض بيانات المثال على أنها محفوظة للمستخدم.
 - المنتج غير جاهز للإطلاق أو للاستخدام ببيانات شخصية حتى تنجح اختبارات قاعدة البيانات والهوية والعزل والتكامل.
+
+## تحديث تدقيق CRUD — 2026-11-23
+
+النطاق: المستودع `Mihwer-Sarh`، الفرع `work/mihwar-completion`. هذا التحديث يصف ما اختُبر محلياً في هذه الجولة، ويكمل النتائج السابقة ولا يحولها إلى ادعاء اكتمال شامل.
+
+| المورد | Create | Read/List | Update | Archive/Delete | Restore | الملاحظة/الحكم |
+|---|---|---|---|---|---|---|
+| المهام | PASS | PASS | PASS | PASS (أرشفة) | PASS | اختبار متصفح محلي؛ اختفاء/ظهور الأرشيف والاستعادة ثم reload، واختبار API بعزل مالك. لا حذف نهائي. |
+| العادات | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة متصفح محلية؛ الحالة `paused` محفوظة في الأرشفة الجديدة. السجلات التاريخية ذات `status=archived` تستعاد إلى `active` لغياب الحالة السابقة. |
+| المواعيد | PASS | PASS | PASS | PASS (أرشفة) | PASS | الدورة الأساسية اختُبرت محلياً؛ التداخل وتوسعة occurrences المتكررة غير محسومين. |
+| المشاريع | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة المتصفح المحلي السابقة؛ لا حذف نهائي عام. |
+| الأهداف | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة المتصفح المحلي السابقة؛ كل أنواع الروابط التابعة لم تختبر بالكامل. |
+| المقررات الدراسية | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة المتصفح المحلي السابقة؛ الدروس ليست ضمن هذا الإثبات. |
+| الوجبات | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة المتصفح المحلي واختبار API المحلي؛ تخضع لموافقة الصحة. |
+| الملاحظات | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة متصفح محلية؛ المرفقات لها عقد مستقل أدناه. |
+| الحسابات المالية | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة المتصفح المحلي؛ لا يثبت ذلك CRUD المعاملات المالية. |
+| تصنيفات المالية | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة المتصفح المحلي؛ لا حذف نهائي عام. |
+| الميزانيات | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة المتصفح المحلي؛ حدود التصنيفات التابعة لم تُختبر بالكامل. |
+| قوائم التسوق | PASS | PASS | PASS | PASS (أرشفة) | PASS | دورة المتصفح المحلي؛ لا حذف نهائي عام. |
+| عناصر التسوق | PASS | PASS | PASS | PASS (أرشفة) | PASS | `list_id` محفوظ بعد الأرشفة والاستعادة وإعادة التحميل؛ اختُبر عزل المالك محلياً. |
+| سجل اليوم | PASS | PASS | NOT TESTED لكل الحقول | NOT IMPLEMENTED | NOT IMPLEMENTED | سجل بتاريخ فريد؛ لا سياسة أرشفة معتمدة. |
+| سجلات العادات | PASS | PASS | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | تحديث السجل اليومي مدعوم؛ لا حذف/أرشفة عامة. |
+| مراحل المشاريع | PASS | PASS | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | الإنشاء والقراءة والعلاقة اختُبرت؛ لا دورة تعديل/أرشفة كاملة. |
+| روابط الأهداف/المشاريع | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | append-only؛ لا حذف/تعديل عام. |
+| جلسات الدراسة والعمل | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | append-only بحسب العقد؛ لا نحولها إلى CRUD قابل للحذف دون قرار. |
+| جلسات الأنشطة | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | append-only وبموافقة الصحة؛ لا تعديل/حذف عام. |
+| سجلات النوم | PASS | PASS | PARTIAL | NOT IMPLEMENTED كأرشفة عامة | NOT IMPLEMENTED | موافقة الصحة مطلوبة؛ لا دورة إلغاء/حذف عامة. |
+| سجلات الصلاة | PASS | PASS | PARTIAL | PARTIAL عبر RPC حذف بموافقة صريحة | NOT IMPLEMENTED كأرشفة | موافقة الصلاة مطلوبة؛ لم يُختبر كل سجل/حقل. |
+| الاشتراكات | PASS | PASS | PARTIAL | PARTIAL | NOT IMPLEMENTED | دورة التكرار ليست CRUD كاملة؛ لا إنشاء معاملة مالية تلقائياً. |
+| استحقاقات الاشتراكات | PASS (توليد idempotent) | PASS | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | لا حذف عام للاستحقاق المولد؛ يلزم اعتماد سياسة الإلغاء وإعادة المحاولة. |
+| التفضيلات والإعدادات | PARTIAL | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | حفظ/قراءة الإعدادات بعد reload اختُبر؛ ليست لكل الخيارات. |
+| المرفقات | PASS (رفع/إتمام) | PASS | NOT IMPLEMENTED لتعديل metadata | PASS عبر مسار حذف خاص | NOT IMPLEMENTED | ترقيم الصفحات اختُبر لـ101 مرفق؛ الواجهة/المسار يتطلبان ملكية المرفق. |
+| روابط المرفقات | PARTIAL عبر عملية الرفع | PASS | NOT IMPLEMENTED | PARTIAL عند حذف المرفق | NOT IMPLEMENTED | API للقراءة فقط؛ لا CRUD رابط مستقل. |
+| المعاملات المالية | NOT IMPLEMENTED | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | القراءة فقط؛ الكتابة المالية محجوبة. |
+| الرحلات | PASS | PASS | NOT TESTED لكل الحقول | NOT IMPLEMENTED | NOT IMPLEMENTED | إنشاء الرحلة واستعادتها بعد التحميل اختُبر؛ لا دورة أرشفة أو حذف. |
+| المواقع | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | مورد API؛ لم تُثبت واجهة CRUD فعلية. |
+| المسارات | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | مورد API؛ لم تُثبت واجهة CRUD فعلية. |
+| المحطات | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | مورد API؛ لم تُثبت واجهة CRUD فعلية. |
+| مرات المهام والمهام الفرعية | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | موارد مستقلة عن سجل المهمة؛ لم تُختبر العلاقات ودورة CRUD. |
+| مراجعات العادات | PARTIAL | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | سجل إلحاقي؛ لا تعديل/حذف للمراجعات. |
+| روابط الأهداف/المهام وروابط الأهداف/العادات | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | علاقات append-only؛ لم تُختبر كل علاقة على قاعدة محلية. |
+| روابط الملاحظات/الأهداف وروابط الملاحظات/المهام وروابط الملاحظات/المشاريع | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | علاقات append-only؛ لا دورة تعديل/حذف مستقلة مثبتة. |
+| الدروس | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | مورد API غير مثبت بواجهة فعلية. |
+| حدود الميزانية حسب التصنيف | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | مورد مستقل عن الميزانية؛ العلاقة لم تُختبر. |
+| قواعد التذكير | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | مورد API؛ لم تُثبت واجهة CRUD فعلية. |
+| حذف سجلات الصحة والصلاة | NOT IMPLEMENTED كإنشاء | NOT TESTED كقراءة | NOT IMPLEMENTED كتعديل | PARTIAL عبر RPC مشتق من هوية المالك وموافقة صريحة | لا ينطبق | اختبارات محلية لعزل الحذف؛ لا حذف عام أو اختبار مستضاف. |
+
+### إصلاحات ونتائج هذه الجولة
+
+- أُضيف عرض أرشيف المهام واستعادتها في واجهة المهام. كان مسار زر الاستعادة لا يمرر معرّف المهمة إلى المعالج؛ أُصلح، وأُضيفت تغطية للعرض ولتحديث الحالة.
+- تُفلتر المهام النشطة باستبعاد `deleted_at` والسجلات التاريخية ذات `status=archived`، ويجمع عرض الأرشيف الحالتين مع بقاء شرط المالك الذي يتحقق منه الخادم.
+- أُضيفت/ثُبتت تغطية ترقيم صفحات المرفقات وروابطها بعد الحد الأول البالغ 100، باستخدام مؤشر ثابت يراعي الطوابع الزمنية المتساوية.
+- اختبار متصفح محلي مباشر: إنشاء مهمة، أرشفتها واختفاؤها من النشط، العثور عليها في الأرشيف، استعادتها، ثم إعادة التحميل والتأكد من استمرارها مرة واحدة في النشط.
+- لا migration مطلوبة لهذه التغييرات. لم تُختبر كل الحقول والروابط لكل مورد من الواجهة، لذا يبقى التدقيق الكلي `PARTIAL`.
+
+### تحقق محلي
+
+| الأمر/الوسيلة | النتيجة |
+|---|---|
+| `npm test` | **255 اختباراً؛ 245 ناجحاً، 0 فشل، 10 متخطاة** |
+| `npm run test:api:local` مع مشروع `mihwer-isolated-test` | **9/9 ناجحة**: 5 اختبارات API و4 اختبارات تكامل؛ تشمل الأرشفة والعلاقات وملكية مستخدمين منفصلين |
+| اختبار متصفح محلي عبر `scripts/local-browser-harness.cjs` | إنشاء/أرشفة/عرض أرشيف/استعادة/إعادة تحميل مهمة: **نجاح** |
+| `npm run check:backend` | نجاح |
+| `npm run build` | نجاح؛ اختبار أمان البناء مضمن في `npm test` |
+| `git diff --check` | نجاح |
+| `npm run test:db` | لم يُشغّل في هذه الجولة؛ لم تتغير migrations أو RLS، واختبار API المحلي استعمل قاعدة Mihwar المعزولة |
+| Supabase المستضاف / Vercel Preview / Production | لم تُختبر |
+
+SSO ما زال `fail-closed` لغياب عقد موفر الهوية وإعداداته؛ لم يُفتح تسجيل مستقل أو تسجيل عام. لا تزال قرارات التكرار والتداخلات وسياسة تعديل/حذف السجلات append-only غير محسومة. لا commit أو push أو deploy، ولم تُلمس SARH أو قواعدها المستضافة.
+
+## تحديث تحقق ترقيم صفحات العلاقات المركبة
+
+أصلح هذا التحديث فجوة مثبتة: صفحات العلاقات التي لا تملك `id` كانت تُقرأ بحد أقصى 100 سجل، رغم أن العلاقة قد تحتوي أكثر من ذلك. لا يتغير المخطط أو سلوك الكتابة؛ يستخدم API مؤشر UUID مزدوجاً مرتباً ترتيباً حتمياً، وتتابع واجهة المستودع صفحات `goal-project-links`. المؤشر يرفض القيم الناقصة أو غير الصحيحة، ويظل ترشيح المالك من جهة الخادم.
+
+| المورد/العملية | قبل | بعد هذا التحقق |
+|---|---|---|
+| روابط الأهداف/المشاريع — Create | إنشاء append-only متاح؛ لا idempotency عامة | **PASS** لإنشاء 101 علاقة متمايزة عبر API على قاعدة Mihwar المعزولة |
+| روابط الأهداف/المشاريع — Read/List وPagination | **PARTIAL**؛ قد تتوقف القائمة عند 100 | **PASS** للاختبار ذي 101 علاقة: المستودع أعاد 101 مرة واحدة، ومالك ثانٍ لم يرَ أي صف |
+| روابط الأهداف/المشاريع — Validation/Ordering | لا يوجد cursor مركب مختبر | **PASS**: API اختبر ترتيب المفتاحين ورفض المؤشرات الناقصة/المعيبة |
+| روابط الأهداف/المشاريع — Update/Archive/Delete/Restore | غير منفذة | غير منفذة؛ العلاقة append-only ولا يوجد عقد معتمد لتعديلها أو حذفها |
+| روابط الأهداف/المهام، الأهداف/العادات، الملاحظات/الأهداف، الملاحظات/المهام، الملاحظات/المشاريع | لا إثبات تكامل يتجاوز إعدادات cursor في API | **NOT TESTED** على قاعدة محلية بهوية مالك؛ لا تُعد مكتملة بمجرد إعداد cursor |
+| التكرار/الطلبات المتزامنة للعلاقات | لا عقد idempotency عام | **NOT TESTED**؛ لم يضف هذا التغيير deduplication أو قيداً جديداً |
+
+أُصلح أيضاً خطأً في الاختبار المحلي الجديد: لم يكن يستورد `createModuleRecordsRepository`، ولذلك لم يصل إلى اختبار قاعدة البيانات. بعد إصلاح الاستيراد نجح اختبار التكامل الفعلي.
+
+### نتائج التحقق الأحدث
+
+| البيئة/الفحص | النتيجة |
+|---|---|
+| `npm test` | **258 اختباراً: 247 ناجحاً، 0 فشل، 11 متخطاة** |
+| `npm run test:api:local` مع `MIHWAR_LOCAL_SUPABASE_WORKDIR` ومشروع `mihwer-isolated-test` | **10/10 ناجحة**: 5 اختبارات API و5 اختبارات قاعدة/وحدات تكامل؛ اختبار العلاقات أنشأ وقرأ 101 صف باستخدام هويتين |
+| `npm run check:backend` | نجاح |
+| `npm run build` | نجاح؛ أُنتج `build-output/` المحلي |
+| `git diff --check` | نجاح |
+| المتصفح / Vercel Preview / Production / Supabase المستضاف | لم تُختبر هذه الجولة |
+
+النتائج تخص البيئة المحلية المعزولة فقط. لا تعني نجاح CRUD الشامل ولا تكامل صَرح، ولا ترفع حالة SSO من `BLOCKED` أو حالة المنتج العامة من `PARTIAL`.
+
+## المرحلة التالية: مصفوفة أدلة CRUD الشاملة — 23 نوفمبر 2026
+
+### النطاق والجرد
+
+فُحصت الملفات والتغييرات المحلية على `work/mihwar-completion`، وسجلا `RESOURCES` في API و`MODULES` في الواجهة، وجداول الترحيل الأساسي والملاحق، والقيود والفهارس وRLS وسياسات الكتابة. يحتوي الترحيل الأساسي على **47 جدولاً عاماً**؛ سجل API يعرّف **42 مورداً جدولياً** وعمليتي حذف RPC. توجد أيضاً جداول نظام/هوية/وصول/تدقيق خارج سجل CRUD للمستخدم، موضحة أدناه.
+
+تعني الحالات في الجدولين ما أثبته اختبار قابل للتشغيل، لا مجرد وجود زر أو دالة. `PARTIAL` يعني أن المسار أو بعض الحقول اختُبر، لكنه لا يثبت كل الحقول أو كل تدفقات المتصفح. `NOT IMPLEMENTED` يعني أن العملية غير متاحة بموجب التنفيذ/العقد الحالي، وليس دعوة لإضافتها دون قرار.
+
+| المورد | Create | Read | Update | Delete | Archive | Restore | Relationships | Pagination | Validation | Owner isolation | Persistence | Error handling | Idempotency | Concurrency |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `user-preferences` | PARTIAL | PASS | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | NOT TESTED | PARTIAL | NOT TESTED | PASS | PARTIAL | NOT IMPLEMENTED | PARTIAL |
+| `journeys` | PASS | PASS | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | NOT IMPLEMENTED | PARTIAL |
+| `locations` | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT TESTED |
+| `paths` | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT TESTED |
+| `stations` | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT TESTED |
+| `projects` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `goals` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PASS | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `tasks` | PASS | PASS | PASS | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `task-occurrences` | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT TESTED |
+| `task-subtasks` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PASS | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PARTIAL |
+| `habits` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `habit-revisions` | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PARTIAL | NOT IMPLEMENTED | NOT TESTED |
+| `habit-records` | PARTIAL | PASS | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PASS |
+| `project-milestones` | PASS | PASS | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PARTIAL | NOT IMPLEMENTED | NOT TESTED |
+| `goal-project-links` | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `goal-task-links` | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `goal-habit-links` | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `calendar-events` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `daily-reflections` | PASS | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | PARTIAL | PARTIAL |
+| `prayer-records` | PASS | PASS | PASS | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | PARTIAL | PARTIAL |
+| `study-courses` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `study-lessons` | PASS | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PARTIAL |
+| `study-sessions` | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PASS | PARTIAL | NOT IMPLEMENTED | NOT TESTED |
+| `activity-sessions` | PASS | PASS | NOT IMPLEMENTED | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PASS | PARTIAL | NOT IMPLEMENTED | NOT TESTED |
+| `sleep-records` | PASS | PASS | PASS | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PARTIAL |
+| `meal-logs` | PASS | PASS | PASS | PARTIAL | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `notes` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `note-goal-links` | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `note-task-links` | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `note-project-links` | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `attachments` | PARTIAL | PARTIAL | NOT IMPLEMENTED | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | NOT IMPLEMENTED | PARTIAL |
+| `attachment-links` | PARTIAL | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | NOT TESTED | PARTIAL | PARTIAL | PARTIAL | NOT IMPLEMENTED | NOT TESTED |
+| `shopping-lists` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `shopping-items` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PASS | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `subscriptions` | PASS | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | PARTIAL | PARTIAL |
+| `subscription-occurrences` | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | PARTIAL | NOT TESTED |
+| `financial-accounts` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `finance-categories` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `budgets` | PASS | PASS | PASS | NOT IMPLEMENTED | PASS | PASS | PARTIAL | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PASS |
+| `budget-category-limits` | PASS | PASS | PASS | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | PASS | PARTIAL | PARTIAL | PASS | PASS | PARTIAL | NOT IMPLEMENTED | PARTIAL |
+| `financial-transactions` | NOT IMPLEMENTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT TESTED | PARTIAL | NOT TESTED | NOT TESTED | NOT TESTED | PARTIAL | NOT IMPLEMENTED | NOT IMPLEMENTED |
+| `reminder-rules` | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT IMPLEMENTED | NOT TESTED |
+
+`Delete` is not a generic operation in the Mihwar data endpoint; the API accepts only `GET`, `POST`, and `PATCH`. The two privacy RPCs are separate: health/prayer deletion is `PARTIAL` because it deletes the authenticated owner's selected data set after explicit consent, not an individual record. Attachment deletion uses its dedicated endpoint and is not equivalent to CRUD on attachment metadata.
+
+### Evidence supporting PASS and PARTIAL cells
+
+| Evidence | Reproducible test / observation | Boundary |
+|---|---|---|
+| `R1` | `all composite-key relationships paginate, isolate owners and restrict parent deletion` in [module-records.integration.test.cjs](./frontend/module-records.integration.test.cjs): each of six relations created and read 101 rows; a second identity saw none and could not create a cross-owner relation; duplicate concurrent writes resulted in exactly one row; direct authenticated DELETE of each linked parent returned PostgreSQL/PostgREST 409 | Local isolated Supabase only; tests link-goal/project/task/habit and note-goal/task/project |
+| `R2` | `all composite relationship cursors are validated and keep deterministic owner-scoped ordering` in [backend.test.cjs](./api/backend.test.cjs): all six API cursor configurations, ordering, owner predicate, and missing/malformed/mixed cursor rejection | API handler test with mocked PostgREST; not DB proof by itself |
+| `R3` | `generic relationship reads paginate every composite-key resource` in [module-records.test.cjs](./frontend/module-records.test.cjs): generic repository pagination, tuple ordering, and no duplicates for all six | Unit/mock test; DB proof is `R1` |
+| `M1` | `core editable Mihwar modules persist through the real API, survive reload and stay isolated` in [module-records.integration.test.cjs](./frontend/module-records.integration.test.cjs) | Local integration covers selected fields/resources listed in the test, not all fields or all modules |
+| `M2` | `module archives preserve rows, filter active lists and remain owner-scoped` in [module-records.integration.test.cjs](./frontend/module-records.integration.test.cjs) | Local integration covers its 12 enumerated archivable resources; concurrency uses `expected_version` |
+| `M3` | `study lessons, budget limits, subtasks and all relationship modules persist through the UI repository` in [module-records.integration.test.cjs](./frontend/module-records.integration.test.cjs) | Local API/DB integration covers selected fields, relation ownership, lesson/limit update, subtask archive/restore and foreign-owner access; no authenticated browser E2E |
+| `T1` | `isolated Mihwar API persists a task across requests and supports edit, completion and archive` in [server.integration.test.cjs](./frontend/server.integration.test.cjs) | Local API; restoration in the current integration run is not covered |
+| `P1` | `isolated Mihwar privacy deletion removes only the authenticated user's health and prayer records` in [server.integration.test.cjs](./frontend/server.integration.test.cjs) | Local API/RLS; deletion is bulk per data class, not per record |
+| `UI` | Local browser harness at 390×844, 768×1024, 1440×900 showed no horizontal overflow on the week route. The browser displayed the fail-closed "Sarh session provider is not connected" state | No authenticated CRUD browser E2E was possible; no hosted environment tested |
+
+### علاقات المفاتيح المركبة: نتيجة مغلقة لهذه الفجوة فقط
+
+| العلاقة | 101+ في Supabase المحلي | قراءة كل الصفحات | عزل المالك | قيود التكرار المتزامن | عدم وجود مراجع يتيمة | واجهة |
+|---|---|---|---|---|---|---|
+| Goal–Project | PASS | PASS | PASS | PASS | PASS | PASS عبر وحدة مستودع الوحدات |
+| Goal–Task | PASS | PASS | PASS | PASS | PASS | PASS عبر وحدة append-only واختبار API/المستودع |
+| Goal–Habit | PASS | PASS | PASS | PASS | PASS | PASS عبر وحدة append-only واختبار API/المستودع |
+| Note–Goal | PASS | PASS | PASS | PASS | PASS | PASS عبر وحدة append-only واختبار API/المستودع |
+| Note–Task | PASS | PASS | PASS | PASS | PASS | PASS عبر وحدة append-only واختبار API/المستودع |
+| Note–Project | PASS | PASS | PASS | PASS | PASS | PASS عبر وحدة append-only واختبار API/المستودع |
+
+اختبار منع اليتيم أنشأ الروابط ثم حاول حذف الهدف/المشروع/المهمة/العادة/الملاحظة المرتبطة مباشرة على PostgREST المحلي بهوية المالك؛ أعاد كل حذف `409` من قيد `ON DELETE RESTRICT`. لا يضيف العقد الحالي فك ربط أو حذفاً لعلاقات append-only. استعادة الكيانات المؤرشفة لا تحذف الروابط أو السجلات التابعة.
+
+### كتابة مكررة ومتزامنة وسياسات غير محسومة
+
+- في العلاقات الست، اختباران متزامنان لنفس المفتاح المركب أنتجا إدراجاً واحداً بالضبط ورفضاً واحداً بسبب القيد الفريد. هذا يثبت عدم التكرار في قاعدة البيانات لهذه العلاقات، **ولا** يحقق عقد `Idempotency-Key` الذي يعيد استجابة المحاولة الأولى.
+- تحديثات الأرشيف المتزامنة في `M2` ونسخ المهام في `T1` استخدمت `expected_version`؛ رفض النسخة القديمة ظاهر ولا يحدث last-write-wins.
+- لا يوجد تطبيق عام لـ`Idempotency-Key`؛ وجود جدول `idempotency_keys` لا يعني استخدامه. إعادة محاولة POST في بقية الموارد، الجلسات الإلحاقية، المعاملات المالية، طلبات الانقطاع الشبكي، والطلبات المتزامنة غير المختبرة تبقى `NOT IMPLEMENTED` أو `NOT TESTED` كما بالمصفوفة.
+- لا تُنشأ معاملة مالية أو يتغير رصيد من اشتراك/شراء تلقائياً. معاملات `financial-transactions` قراءة فقط. لا حذف/تصحيح مالي، ولا سياسة جديدة لتعارض/تكرار المواعيد.
+- جلسات الدراسة والعمل والأنشطة append-only. لم نضف تعديل/حذف لها.
+
+### جرد جداول النظام خارج CRUD المستخدم
+
+الجداول التالية موجودة في migrations لكنها لا تظهر ضمن 42 مورداً عادياً في سجل البيانات. الوصول المباشر من الواجهة غير مدعوم؛ بعض العمليات تمر عبر RPC/مسارات إدارية، لكن لم تُختبر دورة CRUD الحقيقية لكل جدول في هذه الجولة.
+
+| الجدول/النطاق | الوضع المثبت |
+|---|---|
+| `mihwer_users`, `sarh_identity_links` | BLOCKED لتكامل المستخدم؛ SSO fail-closed، ولا إنشاء/ربط مستخدم من العميل |
+| `user_access`, `activation_codes`, `activation_redemptions` | PARTIAL؛ توجد نقاط وصول واختبارات وحدات، ولا إثبات شراء/ترخيص مستضاف أو دورة CRUD لكل سجل |
+| `mihwer_private.owner_grants`, `admin_audit_events`, `discount_codes`, `discount_code_uses` | NOT TESTED كدورة قاعدة فعلية بهوية مالك في هذه الجولة؛ لا منح مالك أو تغيير إعداد خارجي |
+| `notification_outbox`, `audit_events` | NOT TESTED للقراءة/التشغيل كمنتج؛ سجلات نظام غير قابلة للتحرير من واجهة المستخدم |
+| `idempotency_keys` | NOT IMPLEMENTED كعقد عام رغم وجود الجدول |
+| `delete-health-records`, `delete-prayer-records` RPC | PARTIAL؛ اختبار `P1` يثبت حذف نطاق صاحب الهوية فقط، لا حذفاً فردياً |
+
+### المتصفح والبيئات
+
+استخدمت صفحة محلية من `build-output/` على `http://127.0.0.1:4181/#week`، وشغّل harness بهويتين اختبار محليتين؛ استجاب فحص الصحة وجرى إيقاف harness بعد الاختبار. المقاسات الثلاثة أعلاه اجتازت قياس `documentElement.scrollWidth <= innerWidth`. لكن واجهة العميل لم تحصل على جلسة لأن موفر صَرح غير موصول بهذا الإصدار، لذلك لا ندعي دورة CRUD بالمتصفح، ولا اختبار loading/empty/error لكل شاشة أو تشغيل تبويب ربط العلاقات الست في واجهة مرئية.
+
+| البيئة | الحالة في هذه المرحلة |
+|---|---|
+| Local unit/API mocks | PASS: المجموعة كاملة حسب الأعداد أدناه |
+| Local application + isolated Supabase | PASS للـ11/11 اختبارات API/DB المدرجة؛ لاختبار العلاقات الست وعمليات الأرشيف والموارد المضافة المختارة |
+| Local browser responsive | PARTIAL: قياس overflow للشاشة الحالية فقط؛ لا مصادقة CRUD فعلية بالمتصفح |
+| Hosted Supabase | NOT TESTED |
+| Vercel Preview | NOT TESTED |
+| Production | NOT TESTED |
+| SSO | BLOCKED؛ لا issuer/audience/signature/revocation/session contract موثوق |
+
+### الاختبارات والنتيجة
+
+| الأمر | النتيجة |
+|---|---|
+| `npm test` | **261 إجمالاً: 249 ناجحاً، 0 فشل، 12 متخطاة** |
+| `npm run test:api:local` | **11/11**: 5 اختبارات API و6 اختبارات تكامل، محلياً على `mihwer-isolated-test` بهويتين مختلفتين |
+| `npm run check:backend` | PASS |
+| `npm run build` | PASS، بناء محلي إلى `build-output/` |
+| `git diff --check` | PASS |
+| Browser CRUD E2E | BLOCKED بفشل مزود جلسة صَرح؛ لم يُتجاوز |
+| Hosted / Preview / Production | NOT TESTED |
+
+المرحلة **PARTIAL**. لا توجد نتائج `FAIL` معروفة بعد الإصلاح، لكن أقسام عديدة ما زالت `NOT TESTED` أو `NOT IMPLEMENTED`، ولا تدعم الأدلة إغلاق CRUD لكل الوحدات.
+
+## متابعة تدقيق CRUD الشامل — تحقق مكرر في 23 نوفمبر 2026، 12:00 +03
+
+أعيد التحقق من الشجرة الحالية بعد قراءة التغييرات المحلية، من دون التراجع عن أي منها. أُغلقت واجهات قراءة/إنشاء العلاقات المركبة الست، وأضيفت واجهات CRUD المتوافقة مع المخطط للدروس وحدود الميزانية والمهام الفرعية. كشف أول اختبار تكامل أن محرر المهمة الفرعية يرسل `journey_id` كعمود غير موجود؛ فُصل مرشح الرحلة للقراءة عن جسم الإنشاء، وأُعيد الاختبار بنجاح. لم تُضف migrations أو سياسات حذف/ماليات/تكرار جديدة.
+
+### جرد الموارد ومواقع تعريفها
+
+- migrations مِحوَر: **10 ملفات** تحت `supabase/migrations/`، تتضمن **54 جدولاً فريداً** (53 في `public` و`mihwer_private.owner_grants`).
+- سجل API في `api/_lib/mihwar-data.js`: **44 مدخلاً**؛ **42 مورداً جدولياً** وعمليتا RPC ثابتتان (`delete-prayer-records`, `delete-health-records`). من بين الموارد الجدولية: 30 `read-write`، و9 `append`، و3 `read-only`.
+- سجل واجهات الوحدات في `frontend/module-records.js`: **32 تعريفاً مباشراً**. لا يوجد تعريف مباشر في `MODULES` لـ10 من موارد API الجدولية:
+  `journeys`, `locations`, `paths`, `stations`, `tasks`, `task-occurrences`, `habit-revisions`, `attachments`, `attachment-links`, `reminder-rules`.
+- غياب تعريف `MODULES` لا يعني وحده غياب كل واجهة: المهام لها شريحة مخصصة، والمرفقات لها endpoint وتدفق تخزين مستقل، وبعض الموارد علاقات إلحاقية أو قراءات مصدرية. لكنه لا يثبت CRUD مرئياً أو مكتملاً. الجدول التفصيلي السابق يصنف كل مورد جدولي من الـ42 بحسب العمليات والأدلة؛ وجداول الهوية والوصول والتدقيق الداخلية الاثنا عشر مدرجة منفصلة.
+
+### نتائج التحقق المعاد تشغيله
+
+| الأمر/الفحص | النتيجة | النطاق |
+|---|---|---|
+| `npm test` | **261** اختباراً: **249 ناجحاً، 0 فشل، 12 متخطاة** | محلي؛ وحدات واختبارات خادم/واجهة |
+| `MIHWAR_LOCAL_SUPABASE_WORKDIR=… npm run test:api:local` | **11/11**: 5 API و6 تكامل | Supabase المحلي المعزول `mihwer-isolated-test`، بهويتي Auth |
+| `MIHWAR_LOCAL_SUPABASE_WORKDIR=… npm run test:db` | **180/180** عبر **8 ملفات pgTAP** | PostgreSQL محلي معزول فقط |
+| `MIHWAR_LOCAL_SUPABASE_WORKDIR=… npm run test:storage:local` | **1/1** | دورة المرفقات المحلية بهويتين |
+| `npm run check:backend` | PASS | محلي |
+| `npm run build` | PASS | محلي؛ إلى `build-output/` |
+| `git diff --check` | PASS | محلي |
+| Browser responsive smoke، `#week` | لا تجاوز أفقي عند 390×844 و768×1024 و1440×900 | صفحة محلية للقراءة فقط |
+
+### ما لا يزال يمنع الإغلاق
+
+- لم تنفذ دورة CRUD مصادقة عبر المتصفح: الصفحة المحلية الحالية أفادت أن موفر جلسة صَرح غير موصول؛ لم نتجاوز SSO ولم نرسل نموذجاً أو نعدل بيانات من المتصفح.
+- لا تغطي الاختبارات كل حقل وعلاقة لكل مورد، ولا يوجد CRUD واجهة مباشر لكل موارد API الـ42. الروابط المركبة الست اجتازت 101 سجل لكل علاقة في التكامل المحلي، وتدعم وحدات الواجهة إنشاءها وقراءتها append-only. هذا اختبار API/مستودع، لا Browser E2E مصادقاً عليه.
+- لا يوجد عقد عام مطبق لـ`Idempotency-Key`، ولا تتحول القيود الفريدة إلى إعادة نتيجة الطلب السابق. جلسات الدراسة/الأنشطة والعلاقات الإلحاقية تحتفظ بسلوك append-only؛ المعاملات المالية للقراءة فقط.
+- حذف/تصحيح السجلات المالية، إنشاء معاملات من الاشتراكات أو المشتريات، سياسة تكرار/تعارض المواعيد، وحذف الموارد الحساسة الفردي ليست سلوكيات مفوضة في العقد الحالي؛ لم تُخترع.
+- وحدات الدروس وحدود الميزانية والمهام الفرعية والروابط تختبر حقولاً مختارة فقط؛ تظل pagination والvalidation والتزامن/idempotency غير مثبتة بالكامل لهذه الموارد.
+- SSO ما زال `BLOCKED` وfail-closed. Supabase المستضاف وVercel Preview وProduction `NOT TESTED` في هذه المتابعة.
+
+لم يتغير `MIHWAR-API-CONTRACTS.md` لأن عقد API لم يتغير. الحكم العام يبقى **PARTIAL**؛ نجاح هذه الاختبارات المحلية لا يثبت اكتمال المنتج أو المصادقة أو التشغيل المستضاف.
+
+## يوم الإنهاء — إغلاق الإصدار دون ميزات جديدة (23 نوفمبر 2026، 12:31 +03)
+
+**القرار: READY FOR LOCAL ACCEPTANCE — EXTERNAL BLOCKER REMAINS.** هذا قبول محلي للنطاق المثبت فقط، وليس تصريحاً بالنشر أو فتح بيانات المستخدمين. لا تغيير وظيفي أو قاعدة بيانات في هذه المتابعة.
+
+### العوائق المؤثرة فعلياً
+
+| التصنيف | العائق | أثره وقرار الإنهاء |
+|---|---|---|
+| SECURITY BLOCKER / EXTERNAL DEPENDENCY | لا يوجد عقد SSO معتمد من صَرح، ولا تحقق خادمي حقيقي من issuer/audience/signature/expiry/revocation، ولا ربط حساب وجلسة/تجديد/خروج | يبقى `SarhIdentityProvider` مغلقاً بـ503. لا دخول مستخدم أو بيانات مستضافة؛ يلزم عقد وإعدادات واختبارات من مالكي الهوية قبل الإطلاق. لا تطلب أسراراً في المحادثة ولا تستخدم service-role كبديل. |
+| RELEASE BLOCKER / EXTERNAL DEPENDENCY | Supabase المستضاف وVercel Preview وProduction لم تُختبر في هذه المرحلة؛ لا إعدادات أو نشر مصرح بها | يمنع إعلان الجاهزية المستضافة. يلزم تحقق مستقل في Preview بهويتين وبيانات اختبار، ثم بوابة الإطلاق المعتمدة؛ لا إجراء تلقائي هنا. |
+| FUNCTIONAL DEFECT / PRODUCT DECISION | occurrences للمواعيد المتكررة لا تظهر، وتعارض المواعيد لا يطبق تنبيهاً/حظراً | لا تُخترع سياسة. إذا كان التكرار أو منع التعارض ضمن نطاق الإصدار فهذه بوابة إطلاق؛ وإلا يلزم استبعادهما صراحةً من النطاق. |
+| NON-BLOCKING IMPROVEMENT / CONTRACT GAP | لا يوجد عقد عام منفذ لـ`Idempotency-Key`، وبعض الكتابات قد لا تعيد نتيجة العملية السابقة عند إعادة الطلب | لا نضيف idempotency عامة اليوم. أبقِ المعاملات المالية للقراءة فقط ولا تنشئ قيوداً تلقائية؛ يلزم عقد لكل كتابة عالية الأثر قبل توسيعها. |
+| NOT A DEFECT BY ITSELF | CRUD العام `PARTIAL`؛ توجد موارد `append-only`/`read-only` أو تدفقات واجهة غير مثبتة | جلسات الدراسة/النشاط والعلاقات المركبة append-only، والمعاملات المالية read-only وفق العقد الحالي. لا تُعامل كل خلية PARTIAL كمانع، لكن يجب تحديد موارد الإصدار وقبول حدودها قبل النشر. |
+
+### الهوية والأمان وتجربة الواجهة
+
+- فُحص [موائم الهوية](./api/_lib/identity.js) ونقاط API: `SarhIdentityProvider` يرفض دائماً حتى يعتمد العقد؛ لم يظهر تدفق callback/OAuth أو تبادل جلسة موثوق في التطبيق. إعدادات redirect التي فُحصت سابقاً في مشروعي Supabase لا تثبت اتحاداً بين المشروعين؛ كلا المرجعين منفصل، وURL configuration المحلي لا يقدم مسار رجوع إنتاجياً.
+- لا تقبل هوية المالك من واجهة المستخدم؛ اختبارات الملكية وRLS والمرفقات بهويتين موجودة محلياً فقط. البحث في ناتج `build-output/` لم يجد `service_role` أو `SUPABASE_SERVICE_ROLE_KEY`. هذا فحص نصي محدد، لا تدقيق أمني شامل.
+- لقطة المتصفح المحلي على `#week` تعرض حالة اتصال واضحة بأن موفر جلسة صَرح غير موصول، ولا تحمّل بيانات. لا يمكن اعتبارها اختبار CRUD أو فحصاً شاملاً لأخطاء Console/Network. قياس المقاسات 390×844 و768×1024 و1440×900 السابق يخص صفحة الأسبوع وحدها.
+- بيانات الصحة والصلاة اختيارية وتتطلب موافقة؛ المرفقات خاصة؛ المعاملات المالية غير قابلة للكتابة من واجهة المستخدم. لم تُختبر أي من هذه الضوابط على بيئة مستضافة.
+
+### نتائج الاختبارات ومصدر الدليل
+
+آخر نتائج تشغيل بعد تغييرات الكود مسجلة في الجولة السابقة عند 12:00 +03، ولم يتغير كود التطبيق أو البيئة بعدها؛ تغييرات الإنهاء الحالية توثيقية فقط، لذلك لم تُعد الاختبارات المستقرة.
+
+| الفحص | النتيجة المسجلة | حد الإثبات |
+|---|---|---|
+| `npm test` | **261** إجمالاً؛ **249 نجاحاً، 0 فشل، 12 متخطاة** | محلي؛ لا يثبت كل CRUD |
+| `npm run test:api:local` | **11/11** | Supabase محلي معزول `mihwer-isolated-test` وهويتان؛ موارد مختارة |
+| `npm run test:db` | **180/180** عبر 8 ملفات pgTAP | PostgreSQL محلي معزول فقط |
+| `npm run test:storage:local` | **1/1** | دورة المرفقات المحلية بهويتين؛ لم تتغير الشيفرة ذات الصلة بعده |
+| `npm run check:backend` | PASS | محلي |
+| `npm run build` | PASS | محلي إلى `build-output/`؛ لا يثبت نشر Vercel |
+| `git diff --check` | PASS بعد تحديث هذا التقرير | فحص فرق العمل الحالي |
+| Browser CRUD مصادق | BLOCKED | الموفر غير موصول؛ لا محاولة لتجاوز المصادقة |
+| Supabase المستضاف / Preview / Production | NOT TESTED | لا اتصال/تعديل/نشر |
+
+**ملاحظة سلامة الأدلة:** ملفات السجل المتاحة في ملفات الجلسة `final-test.log` و`integration-latest.log` مؤرخة 21 نوفمبر 2026، وتعرض 173 و177 اختباراً على الترتيب؛ فهي تشغيلات أقدم ولا تثبت أعداد 261 و11/11 أعلاه. الأعداد الأحدث منقولة من نتيجة التشغيل المسجلة في متابعة 23 نوفمبر 12:00 في هذا التقرير/سياق العمل، ولم أعثر على ملف console log محدث محفوظ معها. لا أخلط التشغيلات القديمة مع الأحدث ولا أعيد تشغيل مجموعة ناجحة بلا تغير في الكود/البيئة.
+
+### إصلاحات وملفات Git
+
+- العيب المثبت السابق: وحدة المهام الفرعية أرسلت `journey_id` غير موجود في جسم الإنشاء. فُصل مرشح الرحلة للاستعلام عن حقول POST، وأثبت اختبار التكامل نجاح الحفظ والعزل والأرشفة/الاستعادة؛ لا migration.
+- إعداد البناء الحالي ينشئ `build-output/` بدلاً من حذف `public/`، ويستثني مجلد البناء المحلي من Git. اختبارات البناء الموجودة تحمي `public/`؛ لا يعني ذلك اختباراً على Vercel.
+- الفرع `work/mihwar-completion`، وتوجد تغييرات محلية غير ملتزم بها. لا commit أو push أو deploy، ولم تُعدّل SARH أو قاعدة مستضافة أو إعداد Vercel/DNS.
+- الملفات المعدلة مسبقاً في العمل المحلي: `.gitignore`, `MIHWAR-FRONTEND-API-INTEGRATION-REPORT.md`, `MIHWAR-IMPLEMENTATION-PROGRESS.md`, `MIHWAR-RELEASE-CRITERIA.md`, `MIHWAR-SECURITY-MODEL.md`, `SARH-MIHWAR-INTEGRATION.md`, `api/_lib/mihwar-attachments.js`, `api/_lib/mihwar-data.js`, `api/attachments.test.cjs`, `api/backend.test.cjs`, `app.js`, `frontend/app-routing.test.cjs`, `frontend/module-records.integration.test.cjs`, `frontend/module-records.js`, `frontend/module-records.test.cjs`, `frontend/server.integration.test.cjs`, `frontend/task-repository.js`, `frontend/task-repository.test.cjs`, `frontend/task-slice.js`, `frontend/task-slice.test.cjs`, `immersive-journey.css`, `package.json`, `scripts/local-browser-harness.cjs`, `scripts/prepare-static-assets.cjs`, `scripts/test-local-api-integrations.cjs`, `vercel.json`; ويوجد ملف جديد غير متعقب `scripts/prepare-static-assets.test.cjs`.
+- لم يتغير `MIHWAR-API-CONTRACTS.md`. لا تُنسب التغييرات المحلية إلى commits منشورة.
+
+### ما يلزم خارجياً قبل الإطلاق
+
+1. اعتماد موفر صَرح عقداً يحدد issuer/audience/subject، التوقيع ومصدر مفاتيح التحقق أو introspection، انتهاء/إبطال/تجديد/خروج الجلسة، وربط الهوية إلى حساب مِحوَر.
+2. توفير callback/redirect allowlist ونموذج جلسة متوافق مع RLS ومشروع Supabase مِحوَر، واختبار رفض الرموز غير الصحيحة/المنتهية وعزل حسابين؛ دون مشاركة أسرار في المحادثة.
+3. اعتماد نطاق الإصدار: هل التكرار والتعارضات جزء من النسخة؟ وما الموارد التي ستؤجل لأنها append-only/read-only أو بلا واجهة؟ ثم اختبار Preview معزول بهويتين.
+
+لا توجد عيوب إطلاق داخلية جديدة ثبتت في فحوص هذه المتابعة، لكن غياب العقد والاختبار المستضاف يمنع الجاهزية للإنتاج. تبقى حالة CRUD **PARTIAL** وحالة SSO **BLOCKED / fail-closed**.
+
+## تحديث تجربة الدخول المستقلة — الحالة الحالية
+
+- الزائر يبدأ من ترحيب عربي RTL؛ إخفاء التطبيق والتنقل المحمي مستمر حتى جلسة مؤكدة. الدخول/التحقق الناجحان يفتحان مشهد اليوم `#day` الأصلي، والخروج يرجع للترحيب. انتهاء/رفض الجلسة يخفي التطبيق ويعرض شاشة دخول، وأخطاء البيانات تعرض إعادة محاولة.
+- تُرفض الجلسات غير المؤكدة قبل تمرير رمزها إلى واجهة التطبيق أو API. الخادم يقبل هوية مؤكدة من البريد أو الهاتف، ويظل `sub` الموثق مصدر الملكية.
+- إعداد `MIHWAR_AUTH_EMAIL_ENABLED` مطلوب لتفعيل إنشاء الحساب والاستعادة في البيئة المستضافة بعد إثبات SMTP؛ Supabase المحلي يستخدم البريد المحلي افتراضياً إلا إذا عُطل صراحةً. SMS لا يظهر إلا عند `MIHWAR_AUTH_PHONE_ENABLED=true` بعد إثبات مزود وتسليم OTP فعلي. لا أسرار أو إعدادات مستضافة أضيفت.
+- **التحقق الحالي بعد تغييرات الدخول:** `npm test` **274 إجمالاً، 262 نجاحاً، 0 فشل، 12 متخطاة**؛ `npm run check:backend` **PASS**؛ `npm run build` **PASS**؛ `git diff --check` **PASS**.
+- فُحص الترحيب على **390×844 و768×1024 و1440×900**؛ وفُحص الدخول والتسجيل وتأكيد البريد واستعادة كلمة المرور عند الهاتف. لا overflow أفقي/رأسي في الترحيب والاستعادة. واجهة الدخول ما بعد المصادقة والخروج والمسار المحمي وانتهاء الجلسة جُربت بعميل Auth محاكى؛ تعذر تحميل API في هذا العرض التجريبي فظهرت رسالة خطأ قابلة للاسترداد.
+- اختبار المتصفح ومحاكاة SDK لا يثبتان إرسال بريد أو SMS حقيقياً ولا سلامة Auth مستضاف. signup المحلي المعزول ما زال ممنوعاً؛ اختبارات `test:api:local`/`test:db`/`test:storage:local` المسجلة أعلاه تخص تشغيلات سابقة ولم تُعد بسبب عدم تغيير قاعدة البيانات أو CRUD.
+- سجلات المستخدمين التاريخية وملكية بياناتهم لم تتغير؛ لا crosswalk أو ربط بالبريد. لا تعتمد مصادقة صَرح، ولا توجد إعدادات/نتائج Preview أو Production. راجع [`MIHWAR-FINAL-VISUAL-QA-REPORT.md`](./MIHWAR-FINAL-VISUAL-QA-REPORT.md) و[`MIHWAR-ACTIVATION-REPORT.md`](../MIHWAR-ACTIVATION-REPORT.md).

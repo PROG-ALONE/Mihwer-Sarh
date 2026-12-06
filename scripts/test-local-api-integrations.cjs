@@ -1,12 +1,15 @@
 "use strict";
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { createServer } = require("node:http");
 const { randomBytes, randomUUID } = require("node:crypto");
-const { readFileSync } = require("node:fs");
+const { readFileSync, readdirSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { createHandler } = require("../api/_lib/mihwar-data");
 const { IdentityError } = require("../api/_lib/identity");
+const { isolatedSupabaseStatus } = require("./isolated-supabase-status.cjs");
+const { assertIsolatedTestConfig, assertIsolatedTestStatus } = require("./isolated-test-guard.cjs");
+const { cleanupTestUsers } = require("./cleanup-isolated-test-users.cjs");
 
 const LOCAL_PROJECT_ID = "mihwer-isolated-test";
 
@@ -21,15 +24,34 @@ async function expectJson(response, message) {
   return response.json();
 }
 
-async function runNodeTests(env) {
-  for (const testFile of [
-    "frontend/server.integration.test.cjs",
-    "frontend/module-records.integration.test.cjs"
-  ]) {
+async function runNodeTests(env, moduleEnv, full) {
+  const projectRoot = resolve(__dirname, "..");
+  const moduleFile = "frontend/module-records.integration.test.cjs";
+  const allFiles = full
+    ? ["", "api", "frontend", "scripts"].flatMap(directory =>
+      readdirSync(resolve(projectRoot, directory), { withFileTypes: true })
+        .filter(entry => entry.isFile() && entry.name.endsWith(".test.cjs"))
+        .map(entry => join(directory, entry.name))
+        .sort()
+    )
+    : [];
+  if (full && !allFiles.includes(moduleFile)) throw new Error("local_module_integration_test_missing");
+  const suites = full
+    ? [
+      { files: allFiles.filter(file => file !== moduleFile), env },
+      { files: [moduleFile], env: moduleEnv }
+    ]
+    : [
+      { files: ["frontend/server.integration.test.cjs"], env },
+      { files: [moduleFile], env }
+    ];
+  for (const suite of suites) {
     const code = await new Promise((resolvePromise, reject) => {
-      const child = spawn(process.execPath, ["--test", testFile], {
-        cwd: resolve(__dirname, ".."),
-        env,
+      const child = spawn(process.execPath, [
+        "--test", ...(full ? ["--test-concurrency=1"] : []), ...suite.files
+      ], {
+        cwd: projectRoot,
+        env: suite.env,
         stdio: "inherit"
       });
       child.once("error", reject);
@@ -69,11 +91,9 @@ async function main() {
     throw new Error("Refusing local API tests: isolated project or trusted-identity test hook is not configured.");
   }
 
-  const statusText = spawnSync("supabase", ["status", "--workdir", isolatedWorkdir, "-o", "json"], {
-    encoding: "utf8"
-  });
-  if (statusText.error || statusText.status !== 0) throw new Error("isolated_supabase_status_unavailable");
-  const local = JSON.parse(statusText.stdout);
+  assertIsolatedTestConfig(config);
+  const local = isolatedSupabaseStatus(isolatedWorkdir);
+  assertIsolatedTestStatus(local);
   const baseUrl = local.API_URL;
   const anonKey = local.ANON_KEY;
   const localAdminKey = local.SERVICE_ROLE_KEY;
@@ -91,10 +111,9 @@ async function main() {
     MIHWAR_SUPABASE_ANON_KEY: anonKey
   };
   const users = [];
-  const emailSuffix = randomUUID();
 
   async function createLocalUser(label) {
-    const email = `mihwar-${label}-${emailSuffix}@example.test`;
+    const email = `mihwar-${label}-${randomUUID()}@example.test`;
     const password = `${randomBytes(24).toString("base64url")}A1!`;
     const createdResponse = await fetch(`${baseUrl}/auth/v1/admin/users`, {
       method: "POST",
@@ -103,14 +122,7 @@ async function main() {
     });
     const created = await expectJson(createdResponse, "local_auth_user_create_failed");
     const user = created.user || created;
-    users.push({ id: user.id, accessToken: null });
-
-    const profileResponse = await fetch(`${baseUrl}/rest/v1/mihwer_users`, {
-      method: "POST",
-      headers: { ...adminHeaders, prefer: "return=minimal" },
-      body: JSON.stringify({ id: user.id })
-    });
-    if (!profileResponse.ok) throw new Error(`local_profile_create_failed:${profileResponse.status}`);
+    users.push({ id: user.id, email, accessToken: null });
 
     const signInResponse = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
       method: "POST",
@@ -141,7 +153,9 @@ async function main() {
   let server;
   let testStatus = 1;
   try {
+    const full = process.argv.slice(2).includes("--full");
     const tokens = [await createLocalUser("owner"), await createLocalUser("other")];
+    const moduleTokens = full ? [await createLocalUser("owner"), await createLocalUser("other")] : tokens;
     const provider = {
       async verifyIdentity(token) {
         const userResponse = await fetch(`${baseUrl}/auth/v1/user`, {
@@ -196,23 +210,21 @@ async function main() {
     });
     const address = server.address();
     const host = `127.0.0.1:${address.port}`;
-    testStatus = await runNodeTests({
+    const testEnv = selectedTokens => ({
       ...process.env,
       MIHWAR_INTEGRATION_API_URL: `http://${host}/api/v1`,
       MIHWAR_INTEGRATION_ALLOWED_HOST: host,
       MIHWAR_INTEGRATION_ENV: "isolated-test",
-      MIHWAR_INTEGRATION_BEARER_TOKEN: tokens[0],
-      MIHWAR_INTEGRATION_SECOND_BEARER_TOKEN: tokens[1]
+      MIHWAR_INTEGRATION_SUPABASE_URL: baseUrl,
+      MIHWAR_INTEGRATION_SUPABASE_ALLOWED_HOST: new URL(baseUrl).host,
+      MIHWAR_INTEGRATION_SUPABASE_ANON_KEY: anonKey,
+      MIHWAR_INTEGRATION_BEARER_TOKEN: selectedTokens[0],
+      MIHWAR_INTEGRATION_SECOND_BEARER_TOKEN: selectedTokens[1]
     });
+    testStatus = await runNodeTests(testEnv(tokens), testEnv(moduleTokens), full);
   } finally {
     if (server?.listening) await new Promise(resolvePromise => server.close(resolvePromise));
-    for (const user of users.reverse()) {
-      const deleted = await fetch(`${baseUrl}/auth/v1/admin/users/${user.id}`, {
-        method: "DELETE",
-        headers: adminHeaders
-      });
-      if (!deleted.ok) throw new Error(`local_test_user_cleanup_failed:${deleted.status}`);
-    }
+    await cleanupTestUsers({ users, baseUrl, adminHeaders });
   }
   process.exitCode = testStatus;
 }

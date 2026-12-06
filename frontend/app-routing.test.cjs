@@ -15,6 +15,7 @@ function control(screen) {
     classList: {
       add: value => classes.add(value),
       remove: value => classes.delete(value),
+      contains: value => classes.has(value),
       toggle(value, enabled) { if (enabled) classes.add(value); else classes.delete(value); }
     },
     setAttribute: name => attributes.add(name),
@@ -25,9 +26,10 @@ function control(screen) {
   };
 }
 
-function shell(hash = "#day") {
+function shell(hash = "#day", auth = "unavailable") {
   const view = control(), dialog = control(), topbar = control(), mobile = control();
-  const nav = ["day", "activities", "paths", "notes", "organizer"].map(control);
+  const body = control();
+  const nav = ["day", "tasks", "habits", "paths", "notes", "organizer"].map(control);
   const actions = [control(), control(), control()];
   const disclosures = [control(), control()];
   const events = {};
@@ -43,12 +45,12 @@ function shell(hash = "#day") {
       render: () => "<p>server-auth-state</p>",
       renderModulePage: keys => { modulePages.push(keys); return `<p>server-module:${keys.join(",")}</p>`; },
       setPeriodForScreen: period => periodSelections.push(period),
-      setActivitiesSurface() {},
-      state: { draft: "retained" }
+      setActivitiesSurface() {}, setTaskSurface() {}, setTasksSurface() {}, setHabitSurface() {}, setHabitsSurface() {},
+      state: { auth, draft: "retained" }
     }
   };
   const document = {
-    documentElement: {}, body: control(),
+    documentElement: {}, body,
     addEventListener(name, handler) { documentEvents[name] = handler; },
     querySelector(selector) {
       if (selector === "#view") return view;
@@ -74,7 +76,7 @@ function shell(hash = "#day") {
   vm.runInContext(source, context);
   const beforeDependencies = view.innerHTML;
   vm.runInContext('journey=()=>`<section class="original-journey">${screen}</section>`; render();', context);
-  return { context, view, dialog, topbar, mobile, nav, actions, disclosures, events, documentEvents, beforeDependencies, location, window, periodSelections, modulePages };
+  return { context, view, dialog, topbar, mobile, body, nav, actions, disclosures, events, documentEvents, beforeDependencies, location, window, periodSelections, modulePages };
 }
 
 for (const route of ["day", "week", "month", "year"]) {
@@ -83,19 +85,36 @@ for (const route of ["day", "week", "month", "year"]) {
     assert.equal(app.beforeDependencies, "");
     assert.equal(typeof app.documentEvents.DOMContentLoaded, "function");
     assert.match(app.view.innerHTML, /data-backend-task-slice/);
+    assert.match(app.view.innerHTML, new RegExp(`journey-product-${route}`));
+    assert.match(app.view.innerHTML, new RegExp(`data-screen="${route}"[^>]*aria-current="page"`));
     assert.match(app.view.innerHTML, /server-auth-state/);
     assert.deepEqual(app.periodSelections, [route]);
     assert.doesNotMatch(app.view.innerHTML, /data-journey-preview/);
     assert.equal(app.nav[0].disabled, false);
     assert.equal(app.topbar.hasAttribute("inert"), false);
     assert.equal(app.mobile.hasAttribute("inert"), false);
+    assert.equal(app.body.classList.contains("module-server"), false);
   });
 }
 
+test("authenticated journey uses the source renderer's period controls without adding a second navigation", () => {
+  const app = shell("#week", "authenticated");
+  assert.match(app.view.innerHTML, /journey-product-week/);
+  assert.doesNotMatch(app.view.innerHTML, /journey-period-navigation/);
+});
+
+test("settings route opens the existing account preferences resource", () => {
+  const app = shell("#settings", "authenticated");
+  assert.match(app.view.innerHTML, /module-product-settings/);
+  assert.match(app.view.innerHTML, /server-module:user-preferences/);
+  assert.equal(app.modulePages.length, 1);
+  assert.equal(app.modulePages[0].join(","), "user-preferences");
+});
+
 test("navigation preserves the API session state and retains drafts across product pages", () => {
   const app = shell();
-  vm.runInContext('go("activities")', app.context);
-  assert.equal(app.location.hash, "#activities");
+  vm.runInContext('go("tasks")', app.context);
+  assert.equal(app.location.hash, "#tasks");
   assert.match(app.view.innerHTML, /data-backend-task-slice.*server-auth-state/);
   assert.doesNotMatch(app.view.innerHTML, /original-journey|data-journey-preview/);
   assert.ok(app.actions.every(action => action.disabled));
@@ -109,7 +128,7 @@ test("navigation preserves the API session state and retains drafts across produ
 });
 
 test("hash changes and browser back/forward keep journey routes on the server-backed renderer", () => {
-  const app = shell("#activities");
+  const app = shell("#tasks");
   app.location.hash = "#month";
   app.dialog.open = true;
   app.events.hashchange();
@@ -125,14 +144,36 @@ test("hash changes and browser back/forward keep journey routes on the server-ba
 
 test("original goals, notes, and shopping URLs render their source module pages", () => {
   for (const [hash, keys] of [
-    ["#paths", ["projects", "goals", "project-milestones", "goal-project-links"]],
-    ["#notes", ["notes"]],
-    ["#organizer", ["shopping-lists", "shopping-items", "subscriptions", "subscription-occurrences"]]
+    ["#paths", ["locations", "journey-paths", "stations", "station-tasks", "projects", "goals", "project-milestones", "goal-project-links", "goal-task-links", "goal-habit-links"]],
+    ["#notes", ["notes", "note-goal-links", "note-task-links", "note-project-links"]],
+    ["#organizer", ["finance"]]
   ]) {
     const app = shell(hash);
+    assert.match(app.view.innerHTML, /class="module-product module-product-/);
     assert.match(app.view.innerHTML, /server-module:/);
     assert.deepEqual(JSON.parse(JSON.stringify(app.modulePages[0])), keys);
     assert.doesNotMatch(app.view.innerHTML, /temporary|prototype|معاينة محلية/);
+  }
+});
+
+test("the activities route receives the shared module shell without changing its server renderer", () => {
+  const app = shell("#tasks");
+  assert.match(app.view.innerHTML, /class="module-product module-product-tasks" data-product-screen="tasks"/);
+  assert.match(app.view.innerHTML, /data-backend-task-slice><p>server-auth-state<\/p>/);
+  assert.doesNotMatch(app.view.innerHTML, /journey-product/);
+  assert.equal(app.body.classList.contains("module-server"), true);
+});
+
+test("the module shell is limited to protected module routes", () => {
+  for (const [route, screen] of [["tasks", "tasks"], ["paths", "goals"], ["notes", "notes"], ["organizer", "organizer"]]) {
+    const app = shell(`#${route}`);
+    assert.match(app.view.innerHTML, new RegExp(`class="module-product module-product-${screen}" data-product-screen="${screen}"`));
+    assert.equal(app.body.classList.contains("module-server"), true);
+  }
+  for (const route of ["day", "week", "month", "year"]) {
+    const app = shell(`#${route}`);
+    assert.doesNotMatch(app.view.innerHTML, /class="module-product/);
+    assert.equal(app.body.classList.contains("module-server"), false);
   }
 });
 
@@ -157,10 +198,11 @@ test("API task controls ignore original station edits but handle server add cont
     closest: () => null,
     matches: selector => selector === "[data-task-edit]"
   };
-  handlers.click({ target: { closest: () => target } });
+  const event = { target: { closest: selector => selector.includes("[data-task-add]") ? target : null } };
+  handlers.click(event);
   assert.equal(slice.state.editing, null);
   target.closest = () => ({});
   target.matches = selector => selector === "[data-task-add]";
-  handlers.click({ target: { closest: () => target } });
+  handlers.click(event);
   assert.equal(slice.state.editing, "new");
 });

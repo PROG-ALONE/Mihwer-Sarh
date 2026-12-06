@@ -19,11 +19,13 @@
       allSkipped: "كل المهام النشطة مستبعدة من الاقتراح.",
       habits: "عادات اليوم", noHabits: "لا توجد عادات مجدولة لليوم.",
       notRecorded: "لم يُسجل", partial: "جزئي", habitSkipped: "متجاوز", habitsYesterday: "سجلات عادات أمس",
+      habitSummary: "ملخص العادات", habitCompletedCount: "مكتملة", habitPartialCount: "جزئية",
+      habitSkippedCount: "متجاوزة", habitUnrecordedCount: "دون تسجيل",
       completeHabit: "إنجاز", partialHabit: "جزئي", skipHabit: "تجاوز",
       events: "مواعيد اليوم", noEvents: "لا توجد مواعيد معروضة اليوم.", allDay: "طوال اليوم", ongoing: "مستمر من يوم سابق",
       editEvent: "تعديل الاسم", eventName: "اسم الموعد", saveEvent: "حفظ الاسم", cancelEvent: "إلغاء",
-      recurringOriginal: "موعد متكرر · الأصل فقط",
-      recurrenceNote: "تكرار المواعيد وتعديل أوقاتها وإعدادات العادات غير متصلة بعد.",
+      recurringOriginal: "موعد متكرر · مثيل هذه الفترة",
+      recurrenceNote: "تُعرض مواعيد التكرار من سجل السلسلة؛ لا يدعم العقد استثناء مثيل منفرد.",
       remainingUnavailable: "التذكيرات لم تُربط بهذا الملخص بعد.",
       sourcesError: "تعذر تحميل العادات والمواعيد.", retry: "إعادة المحاولة",
       unavailable: "العادات والمواعيد غير متاحة في هذا الملخص حالياً.",
@@ -43,11 +45,13 @@
       allSkipped: "All active tasks are excluded from this suggestion.",
       habits: "Today's habits", noHabits: "There are no habits scheduled today.",
       notRecorded: "Not recorded", partial: "Partial", habitSkipped: "Skipped", habitsYesterday: "Yesterday's habit records",
+      habitSummary: "Habit summary", habitCompletedCount: "Completed", habitPartialCount: "Partial",
+      habitSkippedCount: "Skipped", habitUnrecordedCount: "Not recorded",
       completeHabit: "Complete", partialHabit: "Partial", skipHabit: "Skip",
       events: "Today's appointments", noEvents: "There are no appointments displayed today.", allDay: "All day", ongoing: "Continues from a previous day",
       editEvent: "Edit name", eventName: "Appointment name", saveEvent: "Save name", cancelEvent: "Cancel",
-      recurringOriginal: "Recurring appointment · original only",
-      recurrenceNote: "Recurrences, appointment times, and habit definitions are not editable here yet.",
+      recurringOriginal: "Recurring appointment · occurrence in this period",
+      recurrenceNote: "Recurring dates are projected from the series record; the contract does not support per-occurrence exceptions.",
       remainingUnavailable: "Reminders are not connected to this summary yet.",
       sourcesError: "Could not load habits and appointments.", retry: "Retry",
       unavailable: "Habits and appointments are not available in this summary right now.",
@@ -111,9 +115,9 @@
   }
 
   function render(model, language = "ar", open = false, busy = false, sources = { status: "unavailable" },
-    prayer = { status: "unavailable" }, eventDraft = null, eventError = "") {
+    prayer = { status: "unavailable" }, eventDraft = null, eventError = "", readOnly = false) {
     const t = labels[language] || labels.ar;
-    const disabled = busy ? "disabled" : "";
+    const disabled = busy || readOnly ? "disabled" : "";
     const priority = task => `<li class="daily-start-item">
       <span>${escape(task.title)}</span><div class="options">
         <button class="secondary" type="button" data-task-edit="${escape(task.id)}" ${disabled}>${escape(t.edit)}</button>
@@ -129,13 +133,20 @@
         timeZone, hour: "2-digit", minute: "2-digit"
       }).format(new Date(instant));
       const habitButton = (habit, status, label) =>
-        `<button class="secondary" type="button" data-daily-habit="${escape(habit.id)}" data-habit-status="${status}" aria-label="${escape(`${label} · ${habit.name}`)}" ${busy || habit.record?.status === status ? "disabled" : ""}>${escape(label)}</button>`;
+        `<button class="secondary" type="button" data-daily-habit="${escape(habit.id)}" data-habit-status="${status}" aria-label="${escape(`${label} · ${habit.name}`)}" ${busy || readOnly || habit.record?.status === status ? "disabled" : ""}>${escape(label)}</button>`;
+      const habitCounts = {
+        completed: todayHabits.filter(habit => habit.record?.status === "completed").length,
+        partial: todayHabits.filter(habit => habit.record?.status === "partial").length,
+        skipped: todayHabits.filter(habit => habit.record?.status === "skipped").length,
+        unrecorded: todayHabits.filter(habit => !habit.record).length
+      };
       const eventView = event => {
-        const editor = renderEventControls(event, language, busy, eventDraft, eventError, "daily");
+        const editor = renderEventControls(event, language, busy || readOnly, eventDraft, eventError, "daily");
         return `<li class="daily-start-item">${escape(event.title)} · <bdi>${escape(event.allDay ? t.allDay : event.startsBeforeToday ? t.ongoing : formatTime(event.startAt))}</bdi>
           ${event.recurring ? `<span class="muted"> · ${escape(t.recurringOriginal)}</span>` : ""}${editor}</li>`;
       };
       sourceView = `<div class="daily-start-sources"><h3>${escape(t.habits)}</h3>
+        <p class="daily-start-habit-summary" data-habit-summary><strong>${escape(t.habitSummary)}</strong> · ${escape(t.habitCompletedCount)}: ${habitCounts.completed} · ${escape(t.habitPartialCount)}: ${habitCounts.partial} · ${escape(t.habitSkippedCount)}: ${habitCounts.skipped} · ${escape(t.habitUnrecordedCount)}: ${habitCounts.unrecorded}</p>
         ${todayHabits.length ? `<ul class="daily-start-list">${todayHabits.map(habit =>
           `<li class="daily-start-item"><span>${escape(habit.name)} · ${escape(habitStatus(habit.record))}</span>
             <div class="options">${habitButton(habit, "completed", t.completeHabit)}${habitButton(habit, "partial", t.partialHabit)}${habitButton(habit, "skipped", t.skipHabit)}</div></li>`
@@ -145,7 +156,7 @@
         ${yesterdayHabits.total ? `<p>${escape(t.habitsYesterday)}: ${escape(t.completed)} ${yesterdayHabits.completed} · ${escape(t.partial)} ${yesterdayHabits.partial} · ${escape(t.habitSkipped)} ${yesterdayHabits.skipped}</p>` : ""}
         <p class="muted">${escape(t.recurrenceNote)}</p><p class="muted">${escape(t.remainingUnavailable)}</p></div>`;
     } else if (sources.status === "error") {
-      sourceView = `<p role="alert">${escape(t.sourcesError)} <button class="secondary" type="button" data-backend-retry ${disabled}>${escape(t.retry)}</button></p>`;
+      sourceView = `<p role="alert">${escape(t.sourcesError)} <button class="secondary" type="button" data-backend-retry ${busy ? "disabled" : ""}>${escape(t.retry)}</button></p>`;
     } else {
       sourceView = `<p class="muted">${escape(t.unavailable)}</p>`;
     }

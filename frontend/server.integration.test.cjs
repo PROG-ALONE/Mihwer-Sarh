@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
+const { assertNotPersonalHost } = require("../scripts/isolated-test-guard.cjs");
 
 const apiBase = process.env.MIHWAR_INTEGRATION_API_URL;
 const bearerToken = process.env.MIHWAR_INTEGRATION_BEARER_TOKEN;
@@ -19,6 +20,7 @@ function integrationBase() {
   if (base.host !== allowedHost) {
     throw new Error("Integration API host does not exactly match MIHWAR_INTEGRATION_ALLOWED_HOST");
   }
+  assertNotPersonalHost(base.host);
   if (!base.pathname.replace(/\/$/, "").endsWith("/api/v1")) {
     throw new Error("MIHWAR_INTEGRATION_API_URL must target the versioned Mihwar API");
   }
@@ -152,6 +154,79 @@ test("isolated Mihwar API rejects unauthenticated task reads and writes",
     });
     assert.equal(read.response.status, 401);
     assert.equal(write.response.status, 401);
+  });
+
+test("isolated Mihwar privacy deletion removes only the authenticated user's health and prayer records",
+  { skip: !(configured && secondBearerToken) && "Requires two distinct identities in an isolated test deployment" },
+  async () => {
+    if (secondBearerToken === bearerToken) throw new Error("The two test identities must use distinct tokens");
+    const base = integrationBase();
+    const ownerA = authenticatedRequest(base, bearerToken);
+    const ownerB = authenticatedRequest(base, secondBearerToken);
+    const stamp = `privacy-delete-${randomUUID()}`;
+    const { journey: journeyA, created: createdJourneyA } = await activeJourney(ownerA, `${stamp}-a`);
+    const { journey: journeyB, created: createdJourneyB } = await activeJourney(ownerB, `${stamp}-b`);
+    const date = new Date().toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    const sleepStart = new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString();
+
+    async function enableConsent(request) {
+      const current = await request("user-preferences", "GET", { query: { limit: 1 } });
+      const consent = {
+        locale: "en", time_zone: "UTC",
+        health_data_consent_at: now, prayer_recording_consent_at: now
+      };
+      if (current.length) {
+        await request("user-preferences", "PATCH", {
+          query: { expected_version: current[0].version }, body: consent
+        });
+      } else {
+        await request("user-preferences", "POST", { body: consent });
+      }
+    }
+
+    async function createSensitiveRecords(request, journeyId, suffix) {
+      await request("activity-sessions", "POST", { body: {
+        journey_id: journeyId, activity_type: `${stamp}-${suffix}`,
+        started_at: now, duration_minutes: 1, time_zone: "UTC"
+      } });
+      await request("sleep-records", "POST", { body: {
+        journey_id: journeyId, wake_local_date: date, sleep_start_at: sleepStart, wake_at: now, time_zone: "UTC"
+      } });
+      await request("meal-logs", "POST", { body: {
+        journey_id: journeyId, occurred_at: now, time_zone: "UTC", meal_type: "snack", description: `${stamp}-${suffix}`
+      } });
+      await request("prayer-records", "POST", { body: {
+        journey_id: journeyId, local_date: date, time_zone: "UTC", prayer_key: "fajr",
+        fard_units: 2, target_fard: 2, before_units: 0, target_before: 0, after_units: 0, target_after: 0
+      } });
+    }
+
+    try {
+      await enableConsent(ownerA);
+      await enableConsent(ownerB);
+      await createSensitiveRecords(ownerA, journeyA.id, "a");
+      await createSensitiveRecords(ownerB, journeyB.id, "b");
+
+      const deletedHealth = await ownerA("delete-health-records", "POST", { body: {} });
+      assert.equal(deletedHealth, 3);
+      const deletedPrayer = await ownerA("delete-prayer-records", "POST", { body: { owner_id: journeyB.owner_id } });
+      assert.equal(deletedPrayer, 1);
+
+      for (const resource of ["activity-sessions", "sleep-records", "meal-logs", "prayer-records"]) {
+        const remainingA = await ownerA(resource, "GET", { query: { journey_id: journeyA.id, limit: 100 } });
+        const remainingB = await ownerB(resource, "GET", { query: { journey_id: journeyB.id, limit: 100 } });
+        assert.deepEqual(remainingA, [], `${resource} remained after owner's deletion`);
+        assert.equal(remainingB.length, 1, `${resource} belonging to the other user was deleted`);
+      }
+    } finally {
+      await ownerA("delete-health-records", "POST", { body: {} });
+      await ownerA("delete-prayer-records", "POST", { body: {} });
+      await ownerB("delete-health-records", "POST", { body: {} });
+      await ownerB("delete-prayer-records", "POST", { body: {} });
+      if (createdJourneyA) await archiveTemporaryJourney(ownerA, journeyA.id);
+      if (createdJourneyB) await archiveTemporaryJourney(ownerB, journeyB.id);
+    }
   });
 
 test("isolated Mihwar API prevents cross-user task access and owner forgery",

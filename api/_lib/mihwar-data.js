@@ -5,47 +5,58 @@ const { IdentityError, getAuthenticatedUser, requirePermission, resolveMihwarPro
 const RESOURCES = Object.freeze({
   "user-preferences": { table: "user_preferences", mode: "read-write", hasId: false, ownerKeyed: true, order: "owner_id.asc", journeyScoped: false },
   journeys: { table: "journeys", mode: "read-write", journeyScoped: false },
-  locations: { table: "locations", mode: "read-write", journeyScoped: true },
-  paths: { table: "paths", mode: "read-write", journeyScoped: true },
-  stations: { table: "stations", mode: "read-write", journeyScoped: true },
-  projects: { table: "projects", mode: "read-write", journeyScoped: true, excludeDeleted: true },
-  goals: { table: "goals", mode: "read-write", journeyScoped: false, excludeDeleted: true },
-  tasks: { table: "tasks", mode: "read-write", journeyScoped: true },
+  locations: { table: "locations", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at" },
+  paths: { table: "paths", mode: "read-write", journeyScoped: true, lifecycleField: "archived_at" },
+  stations: { table: "stations", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at" },
+  projects: { table: "projects", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at" },
+  goals: { table: "goals", mode: "read-write", journeyScoped: false, lifecycleField: "deleted_at" },
+  tasks: {
+    table: "tasks", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at",
+    legacyLifecycleField: "status", legacyLifecycleValue: "archived"
+  },
   "task-occurrences": { table: "task_occurrences", mode: "read-write", journeyScoped: false },
-  "task-subtasks": { table: "task_subtasks", mode: "read-write", journeyScoped: false },
-  habits: { table: "habits", mode: "read-write", journeyScoped: true },
+  "task-subtasks": {
+    table: "task_subtasks", mode: "read-write", journeyScoped: false, parentJourney: "tasks",
+    lifecycleField: "archived_at"
+  },
+  habits: {
+    table: "habits", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at",
+    legacyLifecycleField: "status", legacyLifecycleValue: "archived"
+  },
   "habit-revisions": { table: "habit_revisions", mode: "append", journeyScoped: false, parentJourney: "habits" },
   "habit-records": { table: "habit_records", mode: "read-write", journeyScoped: false, parentJourney: "habits", range: { column: "local_date", kind: "date" }, updateFields: ["status", "amount"] },
   "project-milestones": { table: "project_milestones", mode: "read-write", journeyScoped: false },
-  "goal-project-links": { table: "goal_project_links", mode: "append", hasId: false, order: "goal_id.desc,project_id.desc", journeyScoped: false },
-  "goal-task-links": { table: "goal_task_links", mode: "append", hasId: false, order: "goal_id.desc,task_id.desc", journeyScoped: false },
-  "goal-habit-links": { table: "goal_habit_links", mode: "append", hasId: false, order: "goal_id.desc,habit_id.desc", journeyScoped: false },
-  "calendar-events": { table: "calendar_events", mode: "read-write", journeyScoped: true },
+  "goal-project-links": { table: "goal_project_links", mode: "append", hasId: false, order: "goal_id.desc,project_id.desc", cursorFields: ["goal_id", "project_id"], journeyScoped: false },
+  "goal-task-links": { table: "goal_task_links", mode: "append", hasId: false, order: "goal_id.desc,task_id.desc", cursorFields: ["goal_id", "task_id"], journeyScoped: false },
+  "goal-habit-links": { table: "goal_habit_links", mode: "append", hasId: false, order: "goal_id.desc,habit_id.desc", cursorFields: ["goal_id", "habit_id"], journeyScoped: false },
+  "calendar-events": { table: "calendar_events", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at" },
   "daily-reflections": { table: "daily_reflections", mode: "read-write", journeyScoped: true, range: { column: "local_date", kind: "date" } },
   "prayer-records": { table: "prayer_records", mode: "read-write", journeyScoped: true, range: { column: "local_date", kind: "date" } },
   "delete-prayer-records": { rpc: "delete_own_prayer_records", mode: "rpc" },
   "delete-health-records": { rpc: "delete_own_health_records", mode: "rpc" },
-  "study-courses": { table: "study_courses", mode: "read-write", journeyScoped: true },
+  "study-courses": { table: "study_courses", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at" },
   "study-lessons": { table: "study_lessons", mode: "read-write", journeyScoped: false },
   "study-sessions": { table: "study_sessions", mode: "append", journeyScoped: true, range: { column: "started_at", kind: "timestamp" } },
   "activity-sessions": { table: "activity_sessions", mode: "append", journeyScoped: true, range: { column: "started_at", kind: "timestamp" } },
   "sleep-records": { table: "sleep_records", mode: "read-write", journeyScoped: true, range: { column: "wake_local_date", kind: "date" } },
-  "meal-logs": { table: "meal_logs", mode: "read-write", journeyScoped: true, range: { column: "occurred_at", kind: "timestamp" } },
-  notes: { table: "notes", mode: "read-write", journeyScoped: true, excludeDeleted: true },
-  "note-goal-links": { table: "note_goal_links", mode: "append", hasId: false, order: "note_id.desc,goal_id.desc", journeyScoped: false },
-  "note-task-links": { table: "note_task_links", mode: "append", hasId: false, order: "note_id.desc,task_id.desc", journeyScoped: false },
-  "note-project-links": { table: "note_project_links", mode: "append", hasId: false, order: "note_id.desc,project_id.desc", journeyScoped: false },
+  "meal-logs": { table: "meal_logs", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at", range: { column: "occurred_at", kind: "timestamp" } },
+  notes: { table: "notes", mode: "read-write", journeyScoped: true, lifecycleField: "deleted_at" },
+  "note-goal-links": { table: "note_goal_links", mode: "append", hasId: false, order: "note_id.desc,goal_id.desc", cursorFields: ["note_id", "goal_id"], journeyScoped: false },
+  "note-task-links": { table: "note_task_links", mode: "append", hasId: false, order: "note_id.desc,task_id.desc", cursorFields: ["note_id", "task_id"], journeyScoped: false },
+  "note-project-links": { table: "note_project_links", mode: "append", hasId: false, order: "note_id.desc,project_id.desc", cursorFields: ["note_id", "project_id"], journeyScoped: false },
   attachments: { table: "attachments", mode: "read-only", journeyScoped: false, excludeDeleted: true, readyOnly: true },
   "attachment-links": { table: "attachment_links", mode: "read-only", journeyScoped: false },
-  "shopping-lists": { table: "shopping_lists", mode: "read-write", journeyScoped: false, excludeDeleted: true },
-  "shopping-items": { table: "shopping_items", mode: "read-write", journeyScoped: false, excludeArchived: true },
+  "shopping-lists": { table: "shopping_lists", mode: "read-write", journeyScoped: false, lifecycleField: "deleted_at" },
+  "shopping-items": { table: "shopping_items", mode: "read-write", journeyScoped: false, lifecycleField: "archived_at" },
+  "purchase-checklist-items": { table: "purchase_checklist_items", mode: "read-write", journeyScoped: false, lifecycleField: "deleted_at" },
   subscriptions: { table: "subscriptions", mode: "read-write", journeyScoped: false, excludeDeleted: true },
   "subscription-occurrences": { table: "subscription_occurrences", mode: "read-write", journeyScoped: false },
-  "financial-accounts": { table: "financial_accounts", mode: "read-write", journeyScoped: false },
-  "finance-categories": { table: "finance_categories", mode: "read-write", journeyScoped: false },
-  budgets: { table: "budgets", mode: "read-write", journeyScoped: false },
+  "financial-accounts": { table: "financial_accounts", mode: "read-write", journeyScoped: false, lifecycleField: "deleted_at" },
+  "finance-categories": { table: "finance_categories", mode: "read-write", journeyScoped: false, lifecycleField: "archived_at" },
+  budgets: { table: "budgets", mode: "read-write", journeyScoped: false, lifecycleField: "deleted_at" },
   "budget-category-limits": { table: "budget_category_limits", mode: "read-write", journeyScoped: false },
   "financial-transactions": { table: "financial_transactions", mode: "read-only", journeyScoped: false },
+  "audit-events": { table: "audit_events", mode: "read-only", journeyScoped: false, order: "occurred_at.desc,id.desc" },
   "reminder-rules": { table: "reminder_rules", mode: "read-write", journeyScoped: false }
 });
 
@@ -68,6 +79,13 @@ function validUtcTimestamp(value) {
 
 function response(status, body) {
   return { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }, body };
+}
+
+function databaseErrorResponse(status) {
+  if (status === 401) return response(401, { error: { code: "unauthenticated" } });
+  if (status === 403) return response(403, { error: { code: "forbidden" } });
+  if (status >= 500) return response(503, { error: { code: "database_unavailable" } });
+  return response(400, { error: { code: "database_request_failed" } });
 }
 
 function queryValue(request, key) {
@@ -111,7 +129,12 @@ async function databaseRequest({ baseUrl, publicKey, identity, table, query, met
     prefer: "return=representation"
   };
   if (body !== undefined) headers["content-type"] = "application/json";
-  const result = await fetchImpl(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  let result;
+  try {
+    result = await fetchImpl(url, { method, headers, signal: AbortSignal.timeout(10000), body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new IdentityError("database_unavailable", 503);
+  }
   const text = await result.text();
   let data = null;
   if (text) {
@@ -150,15 +173,14 @@ async function createHandler({
           fetchImpl
         });
         if (!result.response.ok) {
-          const status = result.response.status === 401 ? 401 : result.response.status === 403 ? 403 : 400;
-          return response(status, { error: { code: status === 400 ? "database_request_failed" : status === 401 ? "unauthenticated" : "forbidden" } });
+          return databaseErrorResponse(result.response.status);
         }
         return response(200, { data: result.data });
       }
 
       const baseQuery = { owner_id: `eq.${profile.id}` };
-      if (config.excludeDeleted) baseQuery.deleted_at = "is.null";
-      if (config.excludeArchived) baseQuery.archived_at = "is.null";
+      if (!config.lifecycleField && config.excludeDeleted) baseQuery.deleted_at = "is.null";
+      if (!config.lifecycleField && config.excludeArchived) baseQuery.archived_at = "is.null";
       if (config.readyOnly) baseQuery.state = "eq.ready";
       let dbMethod;
       let dbBody;
@@ -167,14 +189,38 @@ async function createHandler({
 
       if (method === "GET") {
         for (const key of [
-          "journey_id", "local_date_from", "local_date_to", "effective_date_to",
-          "overlap_from", "overlap_to", "all_day_date_from", "all_day_date_to", "range_from", "range_to"
+          "id", "limit", "journey_id", "start_date_from", "start_date_to",
+          "local_date_from", "local_date_to", "effective_date_to",
+          "overlap_from", "overlap_to", "all_day_date_from", "all_day_date_to", "range_from", "range_to",
+          "include_archived", "before_id", "before_key_1", "before_key_2"
         ]) {
           if (request.query?.[key] !== undefined && typeof request.query[key] !== "string") {
             throw new IdentityError("validation_failed", 400);
           }
         }
         const id = queryValue(request, "id");
+        const includeArchived = queryValue(request, "include_archived");
+        const beforeKey1 = queryValue(request, "before_key_1");
+        const beforeKey2 = queryValue(request, "before_key_2");
+        if (includeArchived !== undefined && (!config.lifecycleField || !["true", "false"].includes(includeArchived))) {
+          throw new IdentityError("validation_failed", 400);
+        }
+        if (config.lifecycleField) {
+          if (config.legacyLifecycleField) {
+            if (includeArchived === "true") {
+              baseQuery.or = `(${config.lifecycleField}.not.is.null,${config.legacyLifecycleField}.eq.${config.legacyLifecycleValue})`;
+            } else {
+              baseQuery[config.lifecycleField] = "is.null";
+              baseQuery[config.legacyLifecycleField] = `neq.${config.legacyLifecycleValue}`;
+            }
+          } else if (config.lifecycleValue) {
+            baseQuery[config.lifecycleField] = includeArchived === "true"
+              ? `eq.${config.lifecycleValue}`
+              : `neq.${config.lifecycleValue}`;
+          } else {
+            baseQuery[config.lifecycleField] = includeArchived === "true" ? "not.is.null" : "is.null";
+          }
+        }
         const beforeId = queryValue(request, "before_id");
         const journeyId = queryValue(request, "journey_id");
         const fromDate = queryValue(request, "start_date_from");
@@ -186,9 +232,15 @@ async function createHandler({
         const overlapTo = queryValue(request, "overlap_to");
         const allDayFrom = queryValue(request, "all_day_date_from");
         const allDayTo = queryValue(request, "all_day_date_to");
-        if (id && config.hasId === false) throw new IdentityError("unsupported_filter", 400);
+        if (id !== undefined && config.hasId === false) throw new IdentityError("unsupported_filter", 400);
         if (journeyId !== undefined && !config.journeyScoped && !config.parentJourney) throw new IdentityError("unsupported_filter", 400);
-        if (id && !UUID.test(id)) throw new IdentityError("validation_failed", 400);
+        if (id !== undefined && !UUID.test(id)) throw new IdentityError("validation_failed", 400);
+        const hasTupleCursor = beforeKey1 !== undefined || beforeKey2 !== undefined;
+        if (hasTupleCursor &&
+            (!config.cursorFields || beforeKey1 === undefined || beforeKey2 === undefined || id || beforeId ||
+              !UUID.test(beforeKey1) || !UUID.test(beforeKey2))) {
+          throw new IdentityError("validation_failed", 400);
+        }
         if (beforeId !== undefined && (id || config.hasId === false || config.order || !UUID.test(beforeId))) {
           throw new IdentityError("validation_failed", 400);
         }
@@ -228,7 +280,7 @@ async function createHandler({
             throw new IdentityError("validation_failed", 400);
           }
           delete baseQuery.and;
-          baseQuery.or = `(and(all_day_start.is.null,start_at.lt.${overlapTo},end_at.gt.${overlapFrom}),and(all_day_start.lte.${allDayTo},all_day_end.gt.${allDayFrom}))`;
+          baseQuery.or = `(and(all_day_start.is.null,start_at.lt.${overlapTo},end_at.gt.${overlapFrom}),and(all_day_start.lte.${allDayTo},all_day_end.gt.${allDayFrom}),and(recurrence_rule.not.is.null,start_at.lt.${overlapTo}))`;
         }
         const rangeFrom = queryValue(request, "range_from");
         const rangeTo = queryValue(request, "range_to");
@@ -246,12 +298,17 @@ async function createHandler({
         }
         if (id) baseQuery.id = `eq.${id}`;
         if (beforeId !== undefined) baseQuery.id = `lt.${beforeId}`;
+        if (hasTupleCursor) {
+          const [first, second] = config.cursorFields;
+          baseQuery.or = `(${first}.lt.${beforeKey1},and(${first}.eq.${beforeKey1},${second}.lt.${beforeKey2}))`;
+        }
         if (journeyId && config.journeyScoped) baseQuery.journey_id = `eq.${journeyId}`;
         if (journeyId && config.parentJourney) {
           baseQuery.select = `*,${config.parentJourney}!inner(journey_id)`;
           baseQuery[`${config.parentJourney}.journey_id`] = `eq.${journeyId}`;
         }
-        const limit = Number(queryValue(request, "limit") || 50);
+        const limitValue = queryValue(request, "limit");
+        const limit = limitValue === undefined ? 50 : Number(limitValue);
         if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new IdentityError("invalid_limit", 400);
         baseQuery.limit = String(limit);
         baseQuery.order = config.order || "id.desc";
@@ -359,8 +416,7 @@ async function createHandler({
             (method === "POST" && result.data?.code === "23505" || method === "PATCH" && result.data?.code === "40001")) {
           return response(409, { error: { code: "version_conflict" } });
         }
-        const status = result.response.status === 401 ? 401 : result.response.status === 403 ? 403 : 400;
-        return response(status, { error: { code: status === 400 ? "database_request_failed" : status === 401 ? "unauthenticated" : "forbidden" } });
+        return databaseErrorResponse(result.response.status);
       }
       if (method === "PATCH" && Array.isArray(result.data) && result.data.length === 0) {
         return response(409, { error: { code: "version_conflict" } });

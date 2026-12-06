@@ -9,6 +9,8 @@ const { join } = require("node:path");
 const { IdentityError } = require("./_lib/identity");
 const { createHandler } = require("./_lib/mihwar-data");
 const { createAttachmentHandler } = require("./_lib/mihwar-attachments");
+const { assertIsolatedTestConfig, assertIsolatedTestStatus } = require("../scripts/isolated-test-guard.cjs");
+const { cleanupTestUsers } = require("../scripts/cleanup-isolated-test-users.cjs");
 
 const workdir = process.env.MIHWAR_LOCAL_SUPABASE_WORKDIR;
 const LOCAL_PROJECT_ID = "mihwer-isolated-test";
@@ -35,6 +37,8 @@ test("isolated local Supabase attachment lifecycle with two Auth identities", {
 
   const statusText = execFileSync("supabase", ["status", "--workdir", workdir, "-o", "json"], { encoding: "utf8" });
   const local = JSON.parse(statusText);
+  assertIsolatedTestConfig(config);
+  assertIsolatedTestStatus(local);
   const baseUrl = local.API_URL;
   const anonKey = local.ANON_KEY;
   const localAdminKey = local.SERVICE_ROLE_KEY;
@@ -63,13 +67,6 @@ test("isolated local Supabase attachment lifecycle with two Auth identities", {
     const created = await expectJson(createResponse, "local_auth_user_create_failed");
     const user = created.user || created;
     users.push({ id: user.id, email });
-
-    const profileResponse = await fetch(`${baseUrl}/rest/v1/mihwer_users`, {
-      method: "POST",
-      headers: { ...adminHeaders, prefer: "return=minimal" },
-      body: JSON.stringify({ id: user.id })
-    });
-    if (!profileResponse.ok) throw new Error(`local_profile_create_failed:${profileResponse.status}`);
 
     const signInResponse = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
       method: "POST",
@@ -303,5 +300,6 @@ test("isolated local Supabase attachment lifecycle with two Auth identities", {
     if (callData && note && usersInScope[0]) {
       await callData(usersInScope[0], "PATCH", "notes", { deleted_at: new Date().toISOString() }, note.version).catch(() => {});
     }
+    await cleanupTestUsers({ users, baseUrl, adminHeaders });
   }
 });

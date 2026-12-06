@@ -44,14 +44,16 @@ globalThis.MihwerHabitEngine = (() => {
     if(date<definition.start||(definition.end&&date>definition.end)) return false;
     return definition.frequency==="daily" || definition.days.includes(new Date(`${date}T00:00:00Z`).getUTCDay());
   }
-  function record(habit,date,today,status,amount) {
+  function record(habit,date,today,status,amount,memo) {
     if(!isDate(today)||!scheduled(habit,date)||date>today) throw new Error("Day unavailable");
     if(!["completed","incomplete","exempt"].includes(status)) throw new Error("Invalid status");
     if(status!=="exempt"&&(!Number.isFinite(amount)||amount<0)) throw new Error("Invalid amount");
     const definition=definitionAt(habit,date);
     if(status==="completed"&&amount<definition.target) throw new Error("Target not met");
     if(status==="incomplete"&&amount>=definition.target) throw new Error("Target reached");
-    return {...habit,records:{...(habit.records||{}),[date]:{status,amount:status==="exempt"?null:amount}}};
+    const record={status,amount:status==="exempt"?null:amount};
+    if(typeof memo==="string")record.memo=memo;
+    return {...habit,records:{...(habit.records||{}),[date]:record}};
   }
   function unrecord(habit,date) {
     validate(habit);
@@ -69,7 +71,7 @@ globalThis.MihwerHabitEngine = (() => {
     const amount=entry?.status==="exempt"?0:entry?.amount??0;
     const step=Math.min(1,definition.target);
     const nextAmount=Math.max(0,Math.min(definition.target,amount+direction*step));
-    return record(habit,date,today,nextAmount>=definition.target?"completed":"incomplete",nextAmount);
+    return record(habit,date,today,nextAmount>=definition.target?"completed":"incomplete",nextAmount,entry?.memo);
   }
   function summary(habit,dates,today) {
     if(!isDate(today)||!Array.isArray(dates)||dates.some(date=>!isDate(date))) throw new Error("Invalid period");

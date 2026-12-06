@@ -29,7 +29,8 @@ const organizerLabels={
   purchaseCount:["عنصر في القائمة","items on the list"],
   subscriptionCount:["اشتراك مسجل","subscriptions tracked"],
   temporary:["هذه البيانات تجريبية وتبقى في ذاكرة الصفحة حتى تحديثها.","This is a prototype; data stays in page memory until refresh."],
-  invalid:["تحقق من الاسم والسعر والعملة وتاريخ التجديد.","Check the name, price, currency and renewal date."]
+  invalid:["تحقق من الاسم والسعر والعملة وتاريخ التجديد.","Check the name, price, currency and renewal date."],
+  summary:["نظرة سريعة","At a glance"], nextRenewal:["أقرب تجديد","Next renewal"], noRenewal:["لا تجديد قادم مسجل","No upcoming renewal"], daysLeft:["بعد {n} يوم","in {n} days"], dueToday:["اليوم","today"], pastDue:["متأخر","past due"]
 };
 const organizerText=key=>organizerLabels[key][language==="ar"?0:1];
 const organizerState={purchases:[],subscriptions:[]};
@@ -84,10 +85,14 @@ function organizerView(){
   const subscriptionRows=organizerState.subscriptions.map(item=>`<li class="organizer-subscription ${editingOrganizerSubscription===item.id?"is-editing":""}"><div><strong>${esc(item.name)}</strong><small>${esc(item.amount)} ${esc(item.currency)} · ${organizerText("renewal")}: <bdi dir="ltr">${esc(item.renewal)}</bdi> · ${organizerText(item.cadence==="yearly"?"yearly":"monthly")}</small>${item.currency.trim().toUpperCase()==="USD"?`<small class="organizer-local-conversion" data-organizer-local-conversion data-amount="${esc(item.amount)}" role="status">${organizerText("localCurrencyLoading")}</small>`:""}</div>${editingOrganizerSubscription===item.id?organizerSubscriptionForm(item,true):`<button type="button" class="secondary" data-organizer-edit="${esc(item.id)}">${organizerText("editSubscription")}</button>`}</li>`).join("");
   const purchaseCount=organizerState.purchases.filter(item=>!item.checked).length;
   const subscriptionCount=organizerState.subscriptions.length;
+  const today=zoneDate(),upcoming=organizerState.subscriptions.map(item=>item.renewal).filter(date=>date>=today).sort()[0]||null;
+  const renewalDays=upcoming?Math.round((Date.parse(`${upcoming}T12:00:00Z`)-Date.parse(`${today}T12:00:00Z`))/86400000):null;
+  const renewalText=!upcoming?organizerText("noRenewal"):renewalDays===0?organizerText("dueToday"):organizerText("daysLeft").replace("{n}",String(renewalDays));
   const purchaseIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h2l2.2 10.1a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 1.9-1.4L21 8H5.2"/><circle cx="9" cy="19" r="1"/><circle cx="17" cy="19" r="1"/></svg>`;
   const subscriptionIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>`;
   const view=`<div class="paths-page organizer-page">${header("organizerTitle","organizerSubtitle")}<section class="panel organizer-panel">
     <p class="muted">${organizerText("subtitle")}</p>
+    <div class="organizer-summary"><span><b>${subscriptionCount}</b>${organizerText("subscriptionCount")}</span><span><b>${purchaseCount}</b>${organizerText("purchaseCount")}</span><span class="organizer-next-renewal"><small>${organizerText("nextRenewal")}</small><b dir="ltr">${upcoming?esc(upcoming):"—"}</b><small>${esc(renewalText)}</small></span></div>
     <div class="organizer-tabs" role="tablist" aria-label="${organizerText("title")}">
       <button type="button" id="organizer-tab-purchases" role="tab" aria-controls="organizer-panel-purchases" aria-selected="${organizerTab==="purchases"}" tabindex="${organizerTab==="purchases"?"0":"-1"}" data-organizer-tab="purchases">${purchaseIcon}<span>${organizerText("purchaseTab")}</span><b>${purchaseCount}</b></button>
       <button type="button" id="organizer-tab-subscriptions" role="tab" aria-controls="organizer-panel-subscriptions" aria-selected="${organizerTab==="subscriptions"}" tabindex="${organizerTab==="subscriptions"?"0":"-1"}" data-organizer-tab="subscriptions">${subscriptionIcon}<span>${organizerText("subscriptions")}</span><b>${subscriptionCount}</b></button>

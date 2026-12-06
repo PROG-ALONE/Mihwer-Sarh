@@ -52,10 +52,10 @@ globalThis.MihwerProgressHeatmap = (() => {
       const date=addDays(start,offset);
       byDate.set(date,{date,entries:[],completed:0,total:0,tasks:0,habits:0,activities:0});
     }
-    const add=(date,category,id,name,completed)=>{
+    const add=(date,category,id,name,completed,source="station")=>{
       if(!byDate.has(date)||typeof id!=="string"||!id||typeof completed!=="boolean")return;
       const record=byDate.get(date);
-      record.entries.push({id,category,name,completed});
+      record.entries.push({id,category,name,completed,source});
       record.total++;
       record[category]++;
       if(completed)record.completed++;
@@ -93,7 +93,7 @@ globalThis.MihwerProgressHeatmap = (() => {
       if(!habit||typeof habit.id!=="string"||!habit.records||typeof habit.records!=="object"||Array.isArray(habit.records))throw new Error("Invalid heatmap habit");
       for(const [date,record] of Object.entries(habit.records)){
         if(!validDate(date)||!record||!["completed","incomplete"].includes(record.status))continue;
-        add(date,"habits",habit.id,habit.name,record.status==="completed");
+        add(date,"habits",habit.id,habit.name,record.status==="completed","recurring");
       }
     }
     const results=[...byDate.values()].map(day=>{
@@ -131,6 +131,120 @@ globalThis.MihwerProgressHeatmap = (() => {
       <div class="progress-heatmap-legend">${labels.legend.map((item,index)=>`<span><i class="level-${["low","mid","high","full"][index]}"></i>${escape(item)}</span>`).join("")}<span><i class="level-none"></i>${escape(labels.noData)}</span></div>
     </section>`;
   }
+  function renderDatePicker(navigation,language="ar"){
+    const label=language==="ar"?"انتقل إلى تاريخ":"Go to date";
+    const attribute=navigation.screen?"data-local-tracker-date":"data-tracker-picker";
+    return `<label class="tracker-date-picker"><span>${label}</span><input type="date" ${attribute} value="${escape(navigation.selectedDate)}" ${navigation.disabled?"disabled":""}></label>`;
+  }
+  function renderWeek(model,category,language="ar",navigation=null){
+    if(!["tasks","habits"].includes(category))throw new Error("Invalid progress category");
+    const ar=language==="ar";
+    const title=category==="tasks"?(ar?"تطور المهام":"Task progress"):(ar?"تطور العادات":"Habit progress");
+    const days=model.days.slice(-7);
+    const summary=days.map(day=>{
+      const entries=day.entries.filter(entry=>entry.category===category);
+      const completed=entries.filter(entry=>entry.completed).length;
+      return {date:day.date,total:entries.length,completed,percent:entries.length?Math.round(completed/entries.length*100):null};
+    });
+    const total=summary.reduce((sum,day)=>sum+day.total,0);
+    const completed=summary.reduce((sum,day)=>sum+day.completed,0);
+    const rate=total?`${Math.round(completed/total*100)}%`:"—";
+    const locale=ar?"ar-SA-u-ca-gregory":"en-US";
+    const cards=summary.map(day=>{
+      const date=new Date(`${day.date}T12:00:00Z`);
+      const weekday=new Intl.DateTimeFormat(locale,{weekday:"short",timeZone:"UTC"}).format(date);
+      const number=new Intl.DateTimeFormat(locale,{day:"numeric",timeZone:"UTC"}).format(date);
+      const label=new Intl.DateTimeFormat(locale,{weekday:"long",month:"long",day:"numeric",timeZone:"UTC"}).format(date);
+      const status=day.percent===null?(ar?"لا بيانات":"No data"):`${day.completed}/${day.total} · ${day.percent}%`;
+      const current=navigation?.today===day.date;
+      const selected=navigation?.selectedDate===day.date;
+      const ring=`<strong dir="ltr">${day.percent===null?"—":`<span data-progress-count="${day.percent}" data-progress-ring-percent>${day.percent}</span>%`}</strong>`;
+      const dateAttributes=navigation?.screen
+        ? `data-period-date="${day.date}" data-period-screen="${escape(navigation.screen)}"`
+        : `data-tracker-date="${day.date}"`;
+      const control=navigation
+        ? `<button type="button" class="activity-progress-ring" ${dateAttributes} style="--progress-value:${day.percent??0}%" aria-label="${escape(label)} · ${escape(status)}${current?(ar?" · اليوم":" · Today"):""}" aria-pressed="${selected}" ${navigation.disabled?"disabled":""}>${ring}</button>`
+        : `<div class="activity-progress-ring" style="--progress-value:${day.percent??0}%" role="img" aria-label="${escape(label)} · ${escape(status)}">${ring}</div>`;
+      return `<div class="activity-progress-day ${day.percent===null?"is-empty":""} ${current?"is-today":""}" style="--day-color:var(--activity-progress-${date.getUTCDay()})">
+        <span class="activity-progress-label">${escape(weekday)} <bdi>${escape(number)}</bdi></span>
+        ${control}</div>`;
+    }).join("");
+    const caption=navigation
+      ? (ar?"اختر يوماً لعرض تفاصيله؛ الشرطة تعني عدم وجود بيانات.":"Select a day to view its details; a dash means no data.")
+      : (ar?`آخر ٧ أيام حتى ${model.today}؛ من العناصر المحمّلة فقط. الشرطة تعني عدم وجود بيانات.`:`Last 7 days through ${model.today}; loaded items only. A dash means no data.`);
+    return `<section class="activity-progress-card" aria-label="${escape(title)}"><header><div><p>${ar?"نظرة على تطورك":"Your progress"}</p><h3>${escape(title)}</h3></div>${navigation?renderDatePicker(navigation,language):`<strong dir="ltr">${rate}</strong>`}</header>
+      <p class="activity-progress-caption">${escape(caption)}${navigation?` <span class="activity-scroll-hint">${ar?"مرّر الأيام أفقياً عند الحاجة.":"Scroll the days horizontally if needed."}</span>`:""}</p><div class="activity-progress-grid">${cards}</div>
+      ${navigation?"":`<p class="activity-progress-total">${ar?"المكتمل من المسجل":"Completed of recorded"} <b dir="ltr">${completed}/${total}</b></p>`}</section>`;
+  }
+  function renderHabitTracker(model,habits,language="ar",navigation=null){
+    if(!Array.isArray(habits))throw new Error("Invalid habit tracker input");
+    const ar=language==="ar",days=model.days.slice(-14),locale=ar?"ar-SA-u-ca-gregory":"en-US";
+    const rows=new Map();
+    for(const habit of habits)rows.set(`recurring:${habit.id}`,{name:habit.name,records:new Map()});
+    for(const day of days){
+      for(const entry of day.entries.filter(item=>item.category==="habits")){
+        const key=`${entry.source}:${entry.id}`;
+        if(!rows.has(key))rows.set(key,{name:entry.name,records:new Map()});
+        rows.get(key).records.set(day.date,entry.completed);
+      }
+    }
+    const attribute=navigation?.screen?"data-period-date":"data-tracker-date";
+    const screen=navigation?.screen?` data-period-screen="${escape(navigation.screen)}"`:"";
+    const dateLabel=date=>new Intl.DateTimeFormat(locale,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(`${date}T12:00:00Z`));
+    const button=(date,contents,className,label)=>{
+      const selected=navigation?.selectedDate===date,current=navigation?.today===date;
+      const attrs=`class="${className}${current?" is-today":""}${selected?" is-selected":""}" style="--habit-color:var(--activity-progress-${new Date(`${date}T12:00:00Z`).getUTCDay()})"`;
+      return navigation?`<button type="button" ${attrs} ${attribute}="${date}"${screen} aria-label="${escape(label)}" aria-pressed="${selected}" ${navigation.disabled?"disabled":""}>${contents}</button>`:`<span ${attrs} role="img" aria-label="${escape(label)}">${contents}</span>`;
+    };
+    const headings=days.map(day=>button(day.date,`<span>${escape(new Intl.DateTimeFormat(locale,{day:"numeric",timeZone:"UTC"}).format(new Date(`${day.date}T12:00:00Z`)))}</span>`,"habit-grid-date",`${dateLabel(day.date)}${day.date===navigation?.today?(ar?" · اليوم":" · Today"):""}`)).join("");
+    const rowHtml=[...rows.values()].map(row=>`<div class="habit-grid-row"><strong>${escape(text(row.name,language))}</strong><div class="habit-grid-cells">${days.map(day=>{
+      const status=row.records.get(day.date),label=status===undefined?(ar?"لا سجل":"No record"):status?(ar?"مكتمل":"Completed"):(ar?"غير مكتمل":"Incomplete");
+      return button(day.date,status===true?"✓":status===false?"−":"","habit-grid-cell "+(status===undefined?"is-empty":status?"is-complete":"is-incomplete"),`${text(row.name,language)} · ${dateLabel(day.date)} · ${label}`);
+    }).join("")}</div></div>`).join("");
+    const totals=days.map(day=>{const values=[...rows.values()].map(row=>row.records.get(day.date)).filter(value=>value!==undefined);return values.length?values.filter(Boolean).length/values.length:null;});
+    const recorded=totals.reduce((sum,_,index)=>sum+[...rows.values()].filter(row=>row.records.has(days[index].date)).length,0);
+    const completed=[...rows.values()].reduce((sum,row)=>sum+[...row.records.values()].filter(Boolean).length,0);
+    const rate=recorded?Math.round(completed/recorded*100):null;
+    const points=totals.map((value,index)=>value===null?null:{x:6+index*88/(days.length-1),y:45-value*38});
+    const segments=[];
+    for(let i=1;i<points.length;i++)if(points[i-1]&&points[i])segments.push(`<line x1="${points[i-1].x}" y1="${points[i-1].y}" x2="${points[i].x}" y2="${points[i].y}"/>`);
+    const dots=points.map(point=>point?`<circle cx="${point.x}" cy="${point.y}" r="0.8"/>`:"").join("");
+    const graph=points.some(Boolean)?`<svg class="habit-trend" viewBox="0 0 100 50" preserveAspectRatio="none" role="img" aria-label="${ar?"اتجاه الإنجاز للأيام المسجلة":"Completion trend for recorded days"}"><defs><linearGradient id="habit-trend-gradient"><stop stop-color="#8468ff"/><stop offset=".5" stop-color="#62d5ba"/><stop offset="1" stop-color="#f56868"/></linearGradient></defs>${segments.join("")}${dots}</svg>`:`<p class="habit-trend-empty">${ar?"لا توجد سجلات لعرض الاتجاه.":"No records to show a trend."}</p>`;
+    return `<section class="activity-progress-card habit-tracker-card" aria-label="${ar?"متابعة العادات":"Habit tracker"}">
+      <header><div><p>${ar?"نظرة على تطورك":"Your progress"}</p><h3>${ar?"متابعة العادات":"Habit tracker"}</h3></div><div class="habit-tracker-head">${navigation?renderDatePicker(navigation,language):""}<strong dir="ltr">${rate===null?"—":`<span data-progress-count="${rate}">${rate}</span>%`}</strong></div></header>
+      <p class="activity-progress-caption">${ar?"اختر يوماً لعرض تفاصيله؛ النسبة من السجلات المكتملة وغير المكتملة فقط.":"Select a day for details; the rate includes completed and incomplete records only."} <span class="activity-scroll-hint">${ar?"مرّر الجدول أفقياً عند الحاجة.":"Scroll the grid horizontally if needed."}</span></p>
+      <div class="habit-grid-scroll"><div class="habit-grid"><div class="habit-grid-row habit-grid-heading"><span></span><div class="habit-grid-cells">${headings}</div></div>${rowHtml||`<p class="tracker-empty">${ar?"لا توجد عادات لعرضها.":"No habits to display."}</p>`}${graph}</div></div>
+    </section>`;
+  }
+  function renderHabitWeek(model,habits,language="ar"){
+    if(!Array.isArray(habits))throw new Error("Invalid habit week input");
+    const ar=language==="ar",days=model.days.slice(-7);
+    const included=record=>record?.status==="completed"||record?.status==="incomplete";
+    const records=habits.flatMap(habit=>days.map(day=>habit.records[day.date]).filter(included));
+    const completed=records.filter(record=>record.status==="completed").length;
+    const rate=records.length?`${Math.round(completed/records.length*100)}%`:"—";
+    const locale=ar?"ar-SA-u-ca-gregory":"en-US";
+    const heading=days.map(day=>{
+      const date=new Date(`${day.date}T12:00:00Z`);
+      const weekday=new Intl.DateTimeFormat(locale,{weekday:"short",timeZone:"UTC"}).format(date);
+      const number=new Intl.DateTimeFormat(locale,{day:"numeric",timeZone:"UTC"}).format(date);
+      return `<span title="${escape(day.date)}">${escape(weekday)}<small>${escape(number)}</small></span>`;
+    }).join("");
+    const rows=habits.map(habit=>{
+      const cells=days.map(day=>{
+        const stored=habit.records[day.date],record=included(stored)?stored:null;
+        const status=!record?(ar?"لا سجل محتسب":"No included record"):record.status==="completed"?(ar?"مكتمل":"Completed"):(ar?"جزئي":"Partial");
+        return `<span class="habit-week-cell ${record?.status==="completed"?"is-complete":record?"is-partial":"is-empty"}" role="img" aria-label="${escape(text(habit.name,language))} · ${escape(day.date)} · ${escape(status)}" title="${escape(day.date)} · ${escape(status)}">${record?.status==="completed"?"✓":record?"◐":"—"}</span>`;
+      }).join("");
+      return `<div class="habit-week-row"><strong>${escape(text(habit.name,language))}</strong><div class="habit-week-days">${cells}</div></div>`;
+    }).join("");
+    return `<section class="activity-progress-card tracker-habits" aria-label="${ar?"متابعة العادات":"Habit tracker"}">
+      <header><div><p>${ar?"نظرة على تطورك":"Your progress"}</p><h3>${ar?"متابعة العادات":"Habit tracker"}</h3></div><strong dir="ltr">${rate}</strong></header>
+      <p class="activity-progress-caption">${ar?"آخر ٧ أيام؛ نسبة المكتمل من السجلات المكتملة والجزئية. الأيام غير المسجلة والمتجاوزة مستبعدة.":"Last 7 days; rate is completed among completed and partial records. Unrecorded and skipped days are excluded."}</p>
+      ${habits.length?`<div class="habit-week"><div class="habit-week-heading"><div class="habit-week-days">${heading}</div></div>${rows}</div><p class="habit-week-legend">${ar?"✓ مكتمل · ◐ جزئي · — لا سجل محتسب":"✓ Completed · ◐ Partial · — No included record"}</p>`:`<p class="tracker-empty">${ar?"لا توجد عادات محفوظة.":"No saved habits."}</p>`}
+      <p class="activity-progress-total">${ar?"المكتمل من المسجل":"Completed of recorded"} <b dir="ltr">${completed}/${records.length}</b></p>
+    </section>`;
+  }
   function renderDay(model,date,logEntries=[],language="ar"){
     const labels=copy[language]||copy.ar,day=model.days.find(item=>item.date===date);
     if(!day)throw new Error("Heatmap date is unavailable");
@@ -166,17 +280,21 @@ globalThis.MihwerProgressHeatmap = (() => {
       const target=Number(node.dataset.progressCount);
       if(!Number.isFinite(target)||target<0){throw new Error("Invalid progress count");}
       const formatter=new Intl.NumberFormat(language==="ar"?"ar-SA":"en-US");
-      if(reduced||target===0){node.textContent=formatter.format(target);return;}
+      const ring=node.hasAttribute("data-progress-ring-percent")?node.closest(".activity-progress-ring"):null;
+      const update=value=>{node.textContent=formatter.format(value);if(ring)ring.style.setProperty("--progress-value",`${value}%`);};
+      if(reduced||target===0){update(target);return;}
       const start=globalThis.performance.now(),duration=620;
+      update(0);
       const frame=now=>{
         if(!node.isConnected)return;
         const ratio=Math.min(1,(now-start)/duration);
         const eased=1-Math.pow(1-ratio,3);
-        node.textContent=formatter.format(Math.round(target*eased));
+        update(Math.round(target*eased));
         if(ratio<1)globalThis.requestAnimationFrame(frame);
       };
       globalThis.requestAnimationFrame(frame);
     });
   }
-  return {build,render,renderDay,colorFor,animate};
+  return {build,render,renderWeek,renderDatePicker,renderHabitTracker,renderHabitWeek,renderDay,colorFor,animate};
 })();
+if(typeof module!=="undefined"&&module.exports)module.exports=globalThis.MihwerProgressHeatmap;

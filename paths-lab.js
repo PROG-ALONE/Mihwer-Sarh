@@ -70,7 +70,10 @@ const pathText = {
   historySubArchived:["أُرشفت مهمة فرعية","Subtask archived"], historySubUnarchived:["استُعيدت مهمة فرعية مؤرشفة","Archived subtask restored"]
 };
 const pt = key=>pathText[key][language==="ar"?0:1];
+const activityFilterStorageKey="mihwer.activityFilter";
 let activityFilter="tasks";
+try { if(localStorage.getItem(activityFilterStorageKey)==="habits") activityFilter="habits"; } catch {}
+globalThis.setActivityFilter = value => { activityFilter = value === "habits" ? "habits" : "tasks"; try { localStorage.setItem(activityFilterStorageKey, activityFilter); } catch {} };
 const dailyReflectionStorageKey="mihwer.dailyReflections";
 const dailyReflectionMoods=new Set(["great","good","okay","low"]);
 const dailyReflections=new Map();
@@ -193,19 +196,6 @@ function pathStats(state,id,date=selectedDate) {
 }
 function pathName(id) { const p=lifePaths.find(item=>item.id===id);return p?p.name[language==="ar"?0:1]:id; }
 function statText(stats) { return stats.ratio===null?pt("noData"):`${stats.done}/${stats.eligible.length} · ${Math.round(stats.ratio*100)}%`; }
-function activityWeekStrip(date) {
-  const selected=new Date(`${date}T12:00:00Z`);
-  selected.setUTCDate(selected.getUTCDate()-selected.getUTCDay());
-  return `<nav class="activity-week-strip" aria-label="${pt("selectedDay")}">${Array.from({length:7},(_,index)=>{
-    const day=new Date(selected);
-    day.setUTCDate(selected.getUTCDate()+index);
-    const value=day.toISOString().slice(0,10),locale=language==="ar"?"ar":"en";
-    const weekday=new Intl.DateTimeFormat(locale,{weekday:"short",timeZone:"UTC"}).format(day);
-    const number=new Intl.DateTimeFormat(locale,{day:"numeric",timeZone:"UTC"}).format(day);
-    const label=new Intl.DateTimeFormat(locale,{weekday:"long",year:"numeric",month:"long",day:"numeric",timeZone:"UTC"}).format(day);
-    return `<button type="button" class="activity-week-day ${value===date?"is-selected":""}" data-period-date="${value}" data-period-screen="activities" aria-label="${esc(label)}" aria-pressed="${value===date}"><span>${esc(weekday)}</span><strong>${esc(number)}</strong></button>`;
-  }).join("")}</nav>`;
-}
 function inlineTaskSubtasks(station,task) {
   const taskKey=`${station.id}:${task.id}`,expanded=expandedActivityTasks.has(taskKey);
   return `<section class="task-inline-details" id="task-subtasks-${esc(task.id)}" ${expanded?"":"hidden"} aria-label="${esc(pt("subtasks"))}">
@@ -219,27 +209,90 @@ function inlineTaskSubtasks(station,task) {
     <p class="task-inline-error" data-task-feedback="${esc(task.id)}" role="alert" tabindex="-1">${esc(activityTaskErrors.get(taskKey)||"")}</p>
   </section>`;
 }
+function stationHabitStrip(station,task) {
+  const base=new Date(`${selectedDate}T12:00:00Z`);
+  if(Number.isNaN(base.getTime()))return "";
+  const dates=[];
+  for(let i=6;i>=0;i--){const day=new Date(base);day.setUTCDate(day.getUTCDate()-i);dates.push(day.toISOString().slice(0,10));}
+  let completed=0,recorded=0;
+  const dots=dates.map(date=>{
+    const habitStation=days.get(date)?.stations?.find(item=>item.habit&&item.id===station.id);
+    const entry=habitStation?.tasks?.find(item=>item.id===task.id)||(date===selectedDate?task:null);
+    if(!entry)return `<span class="habit-dot is-empty" title="${date}"></span>`;
+    if(entry.status==="cancelled")return `<span class="habit-dot is-skipped" title="${date}">–</span>`;
+    recorded++;
+    const done=entry.status==="done";
+    if(done)completed++;
+    return `<span class="habit-dot ${done?"is-done":"is-missed"}" title="${date}">${done?"✓":"−"}</span>`;
+  }).join("");
+  if(!recorded)return "";
+  return `<span class="habit-week-strip" role="img" aria-label="${language==="ar"?`آخر ٧ أيام: ${completed} من ${recorded}`:`Last 7 days: ${completed} of ${recorded}`}">${dots}</span>`;
+}
 function activityRow({station,task}, quick=false) {
   const name=task.name[language==="ar"?0:1], status=task.status==="done"?lt("done"):task.status==="cancelled"?pt("cancelled"):task.startedAt!==undefined?pt("running"):lt("pending");
   const stateClass=task.status==="done"?"done":task.status==="cancelled"?"cancelled":"pending";
   const priority=taskPriority(task.priority);
   const taskKey=`${station.id}:${task.id}`,expanded=!station.habit&&expandedActivityTasks.has(taskKey);
   const details=station.habit
-    ?`<span class="activity-main"><span class="activity-entry-heading"><span class="activity-icon" aria-hidden="true">${esc(station.icon||"◉")}</span><span class="activity-entry-copy"><strong>${esc(name)}</strong><small><bdi dir="ltr">${timeText(task.time)}</bdi></small></span></span><span class="activity-card-meta"><span class="activity-state state-${stateClass}">${status}</span></span></span>`
+    ?`<span class="activity-main"><span class="activity-entry-heading"><span class="activity-icon" aria-hidden="true">${esc(station.icon||"◉")}</span><span class="activity-entry-copy"><strong>${esc(name)}</strong><small><bdi dir="ltr">${timeText(task.time)}</bdi></small></span></span><span class="activity-card-meta"><span class="activity-state state-${stateClass}">${status}</span>${stationHabitStrip(station,task)}</span></span>`
     :`<span class="activity-main"><span class="activity-entry-heading"><span class="activity-priority-swatch" role="img" aria-label="${esc(lt(priority))}" title="${esc(lt(priority))}"></span><span class="activity-entry-copy"><strong>${esc(name)}</strong><small><bdi dir="ltr">${timeText(task.time)}</bdi></small></span></span></span>`;
   const subtasks=station.habit?"":inlineTaskSubtasks(station,task);
   if(quick) return `<div class="activity-entry ${station.habit?"is-habit":"is-task"} status-${esc(task.status)} ${expanded?"is-expanded":""}" data-station-id="${esc(station.id)}" data-task-id="${esc(task.id)}" data-priority="${priority}"><button class="activity-entry-detail" ${station.habit?`data-activity-open="${esc(station.id)}"`:`data-task-expand="${esc(taskKey)}"`} ${station.habit?`data-activity-task="${esc(task.id)}"`:`aria-expanded="${expanded}" aria-controls="task-subtasks-${esc(task.id)}"`}>${details}</button><button class="activity-check ${station.habit?"is-habit-check":""}" ${station.habit?`style="--habit-value:${task.status==="done"?"100%":"0%"}"`:""} data-activity-check="${esc(station.id)}" data-activity-task="${esc(task.id)}" aria-label="${esc(task.status==="pending"?pt("quickComplete"):pt("openItem"))}: ${esc(name)}" title="${esc(status)}">${station.habit?`${task.status==="done"?"100":"0"}%`:task.status==="done"?"✓":task.status==="cancelled"?"–":""}</button>${station.habit?"":`<button type="button" class="activity-edit" data-task-edit="${esc(task.id)}" data-station-id="${esc(station.id)}" aria-label="${esc(lt("editTask"))}: ${esc(name)}" title="${esc(lt("editTask"))}">✎</button>${subtasks}`}</div>`;
   return `<button class="activity-card ${station.habit?"is-habit":"is-task"} status-${esc(task.status)}" data-priority="${priority}" data-activity-open="${esc(station.id)}" data-activity-task="${esc(task.id)}">${details}<span class="activity-status state-${stateClass}">${status}</span></button>`;
 }
 function activitiesView() {
+  const studioHero=(mode)=>{
+  const ar=language==="ar",today=zoneDate();
+  if(mode==="tasks"){
+    const stats=typeof taskStats==="function"?taskStats(today):null;
+    const open=stats?.open||0,overdue=stats?.overdue||0,done=stats?.done||0,week=stats?.weekTotal||0;
+    const total=open+overdue+done,rate=total?Math.round(done/total*100):0;
+    return `<section class="studio-hero studio-hero-tasks" aria-label="${ar?"ملخص المهام":"Task overview"}">
+      <div class="studio-hero-copy"><p class="studio-eyebrow">${ar?"لوحة المهام":"TASK DESK"}</p><h2>${ar?"ابدأ بما يهم اليوم":"Start with what matters today"}</h2><p>${ar?"مهامك الدائمة والفرعية في مكان واحد؛ أنجز واحدة واكتب ما تعلّمته.":"Your recurring and daily tasks in one place; finish one and capture what you learned."}</p>
+      <div class="studio-hero-stats"><span><b>${open}</b>${ar?"مستحقة اليوم":"due today"}</span><span class="${overdue?"is-alert":""}"><b>${overdue}</b>${ar?"متأخرة":"overdue"}</span><span class="is-good"><b>${done}</b>${ar?"منجزة اليوم":"done today"}</span><span><b>${week}</b>${ar?"هذا الأسبوع":"this week"}</span></div>
+      <div class="studio-hero-actions"><button type="button" class="primary" data-task-create-open>＋ ${ar?"مهمة دائمة":"New task"}</button><button type="button" class="secondary" data-action="new-task" data-quick-kind="task">${ar?"إضافة سريعة لليوم":"Quick add to today"}</button></div></div>
+      <div class="studio-ring" style="--studio-value:${rate}%" role="img" aria-label="${ar?`${done} من ${total} مهام اليوم`: `${done} of ${total} tasks today`}"><span><b>${rate}%</b><small>${ar?"اليوم":"today"}</small></span></div>
+    </section>`;
+  }
+  const habits=(globalThis.MihwerRecurringHabits||[]).filter(habit=>!habit.archived);
+  const scheduled=habits.filter(habit=>typeof MihwerHabitEngine!=="undefined"&&MihwerHabitEngine.scheduled(habit,selectedDate));
+  const completed=scheduled.filter(habit=>habit.records[selectedDate]?.status==="completed").length;
+  const rate=scheduled.length?Math.round(completed/scheduled.length*100):0;
+  const best=habits.reduce((max,habit)=>Math.max(max,typeof habitBestStreak==="function"?habitBestStreak(habit,today):0),0);
+  const streak=habits.reduce((max,habit)=>Math.max(max,typeof habitStreak==="function"?habitStreak(habit,today):0),0);
+  return `<section class="studio-hero studio-hero-habits" aria-label="${ar?"ملخص العادات":"Habit overview"}">
+    <div class="studio-hero-copy"><p class="studio-eyebrow">${ar?"حديقة العادات":"HABIT GARDEN"}</p><h2>${ar?"كل يوم خطوة صغيرة":"A small step every day"}</h2><p>${ar?"تابع عاداتك، حافظ على سلسلتك، وشاهد أثر الاستمرار أمامك.":"Track your habits, protect your streak, and see your consistency grow."}</p>
+    <div class="studio-hero-stats"><span class="is-good"><b>${completed}/${scheduled.length}</b>${ar?"اليوم":"today"}</span><span><b>${streak}</b>${ar?"أطول سلسلة حالية":"current streak"}</span><span><b>${best}</b>${ar?"أفضل سلسلة":"best streak"}</span><span><b>${habits.length}</b>${ar?"عادة نشطة":"active habits"}</span></div>
+    <div class="studio-hero-actions"><button type="button" class="primary" data-habit-create-open>＋ ${ar?"عادة جديدة":"New habit"}</button><button type="button" class="secondary" data-action="new-task" data-quick-kind="habit">${ar?"إضافة عادة لهذا اليوم":"Add a habit to today"}</button></div></div>
+    <div class="studio-ring" style="--studio-value:${rate}%" role="img" aria-label="${ar?`${completed} من ${scheduled.length} عادات اليوم`: `${completed} of ${scheduled.length} habits today`}"><span><b>${rate}%</b><small>${ar?"اليوم":"today"}</small></span></div>
+  </section>`;
+  };
+
   const state=livingState(), allItems=(state.stations||[]).flatMap(station=>station.tasks.map(task=>({station,task})));
   const archived=allItems.filter(item=>item.task.archived&&!!item.station.habit===(activityFilter==="habits")),items=allItems.filter(item=>!item.task.archived&&!!item.station.habit===(activityFilter==="habits"));
   const visible=items.sort((a,b)=>a.task.time-b.task.time);
-  const stats=MihwerProgressEngine.summarize(visible.map(x=>({id:x.task.id,date:selectedDate,status:x.task.status}))), ids=new Set(stats.evidence.filter(x=>x.status==="done"||x.status==="pending").map(x=>x.id)), eligible=visible.filter(x=>ids.delete(x.task.id)), done=stats.complete;
-  const percent=stats.ratio===null?0:Math.round(stats.ratio*100);
   const groups=[["tasks",visible.filter(x=>!x.station.habit)],["habits",visible.filter(x=>x.station.habit)]];
   const sectionName=activityFilter==="tasks"?"tasks":"habits";
-  return `<div class="paths-page activities-page">${header("practices","pathsSub")}<section class="panel activity-panel"><div class="activity-heading"><h2>${pt(sectionName)}</h2><span class="activity-count" dir="ltr">${done}/${eligible.length}</span></div><div class="activity-overview"><div class="activity-overview-ring" style="--activity-value:${percent}%" role="img" aria-label="${language==="ar"?`${percent}% من العناصر اليومية مكتملة`:`${percent}% of daily items complete`}"><strong dir="ltr">${percent}%</strong></div><div><strong>${language==="ar"?`${done} من ${eligible.length} مكتملة`:`${done} of ${eligible.length} complete`}</strong><small>${language==="ar"?`ملخص ${activityFilter==="tasks"?"المهام":"العادات"} لليوم المختار`:`${activityFilter} summary for the selected day`}</small></div></div>${activityWeekStrip(selectedDate)}<div class="activity-filters" role="tablist" aria-label="${pt("tasks")}">${["tasks","habits"].map(f=>`<button type="button" role="tab" data-activity-filter="${f}" aria-selected="${activityFilter===f}" aria-pressed="${activityFilter===f}">${pt(f)}</button>`).join("")}</div><p class="activity-swipe-hint">${pt("swipeHint")}</p>${visible.length?groups.filter(([,entries])=>entries.length).map(([key,entries])=>`<section class="activity-group activity-group-${key}"><h3>${pt(key)} <small>${entries.length}</small></h3><div class="activity-list activity-route-list">${entries.map(entry=>activityRow(entry,true)).join("")}</div></section>`).join(""):`<p class="muted">${pt("noItems")}</p>`}${activityFilter==="habits"&&typeof recurringSection==="function"?recurringSection():''}${archived.length?`<details class="utility-details archived-tasks"><summary>${pt("archived")} (${archived.length})</summary><p>${pt("archiveHint")}</p><div class="activity-list">${archived.map(({station,task})=>`<div class="archived-task"><span>${esc(task.name[language==="ar"?0:1])}</span><button class="secondary" data-task-restore="${esc(station.id)}" data-task-id="${esc(task.id)}">${pt("restoreTask")}</button></div>`).join("")}</div></details>`:""}${activityFilter==="tasks"?extendedSection():""}<div class="activity-footer"><span>${lt("temporary")}</span></div></section></div>`;
+  const start=new Date(`${selectedDate}T12:00:00Z`);
+  start.setUTCDate(start.getUTCDate()-start.getUTCDay());
+  const end=new Date(start);end.setUTCDate(end.getUTCDate()+6);
+  const weekEnd=end.toISOString().slice(0,10);
+  const progressModel=MihwerProgressHeatmap.build({
+    today:weekEnd,
+    days:[...days.entries()].map(([date,day])=>({date,...day})),
+    extendedTasks:globalThis.MihwerExtendedTasks||[],
+    habits:globalThis.MihwerRecurringHabits||[]
+  });
+  const recurringTaskSection=activityFilter==="tasks"&&typeof recurringTasksSection==="function"?recurringTasksSection():"";
+  const recurringHabitSection=activityFilter==="habits"&&typeof recurringSection==="function"?recurringSection():"";
+  return `<div class="paths-page activities-page studio-page">${header("practices","pathsSub")}<section class="panel activity-panel studio-panel">
+    <div class="activity-filters studio-tabs" role="tablist" aria-label="${pt("tasks")}">${["tasks","habits"].map(f=>`<button type="button" role="tab" data-activity-filter="${f}" aria-selected="${activityFilter===f}" aria-pressed="${activityFilter===f}"><span aria-hidden="true">${f==="tasks"?"✓":"◔"}</span>${pt(f)}</button>`).join("")}</div>
+    ${activityFilter==="habits"?`<header class="habit-ref-header"><button type="button" class="habit-ref-filter"><span class="habit-ref-filter-dot"></span>${language==="ar"?"الكل":"All"} <span class="habit-ref-caret">⌄</span></button><h2 class="habit-ref-title">${language==="ar"?"اليوم":"Today"}</h2><span class="habit-ref-avatar" aria-hidden="true">😊</span></header>`:studioHero("tasks")}
+    ${activityFilter==="tasks"?MihwerProgressHeatmap.renderWeek(progressModel,"tasks",language,{today:zoneDate(),selectedDate,screen:"activities"}):MihwerProgressHeatmap.renderHabitTracker(progressModel,globalThis.MihwerRecurringHabits||[],language,{today:zoneDate(),selectedDate,screen:"activities"})}
+    ${activityFilter==="habits"?`<p class="muted studio-note">${language==="ar"?"الدوائر تجمع عادات محطات اليوم وسجلات العادات المتكررة المكتملة أو غير المكتملة فقط؛ السجلات غير المدخلة والمستثناة لا تُحتسب.":"Circles combine daily station habits and completed or incomplete recurring-habit records; unrecorded and exempt entries are excluded."}</p>`:""}
+    ${recurringTaskSection}
+    <h2 class="activity-selected-heading studio-day-heading">${pt(sectionName)} · <bdi>${esc(selectedDate)}</bdi></h2>
+    ${visible.length?groups.filter(([,entries])=>entries.length).map(([key,entries])=>`<section class="activity-group activity-group-${key}"><div class="activity-list activity-route-list">${entries.map(entry=>activityRow(entry,true)).join("")}</div></section>`).join(""):`<div class="studio-empty"><span aria-hidden="true">${activityFilter==="habits"?"◔":"✓"}</span><strong>${pt("noItems")}</strong><button type="button" class="secondary" data-action="new-task" data-quick-kind="${activityFilter==="habits"?"habit":"task"}">${language==="ar"?"أضف لهذا اليوم":"Add to this day"}</button></div>`}${recurringHabitSection}${archived.length?`<details class="utility-details archived-tasks"><summary>${pt("archived")} (${archived.length})</summary><p>${pt("archiveHint")}</p><div class="activity-list">${archived.map(({station,task})=>`<div class="archived-task"><span>${esc(task.name[language==="ar"?0:1])}</span><button class="secondary" data-task-restore="${esc(station.id)}" data-task-id="${esc(task.id)}">${pt("restoreTask")}</button></div>`).join("")}</div></details>`:""}${activityFilter==="tasks"?extendedSection():""}<div class="activity-footer"><span>${lt("temporary")}</span></div></section></div>`;
 }
 document.addEventListener("click",event=>{
   const moodButton=event.target.closest("[data-reflection-mood]");
@@ -279,10 +332,10 @@ document.addEventListener("submit",event=>{
   const status=form.querySelector(".reflection-saved");
   if(status)status.textContent=language==="ar"?"حُفظ الحصاد على هذا الجهاز.":"The reflection was saved on this device.";
 });
-function quickTaskCreate() {
+function quickTaskCreate(kind) {
   dialogTitle.textContent=pt("quickAdd");
   if(!dialog.open)dialog.showModal();
-  dialogContent.innerHTML=`<p class="muted">${pt("quickAddHint")}</p><form data-quick-item data-record-date="${esc(selectedDate)}"><label class="field">${pt("name")}<input name="name" maxlength="100" required autofocus></label><div class="task-fields"><label class="field">${pt("time")}<input name="time" type="time" value="${timeText(livingMinute)}" required></label><label class="field">${pt("kind")}<select name="kind"><option value="task">${pt("tasks")}</option><option value="habit">${pt("habits")}</option></select></label></div><label class="field">${pt("path")}<select name="path">${lifePaths.map(path=>`<option value="${esc(path.id)}">${esc(pathName(path.id))}</option>`).join("")}</select></label>${priorityPicker("not-urgent-important",'name="priority"')}<p class="quick-item-status" role="status" aria-live="polite"></p><p class="quick-item-error" role="alert"></p><button class="primary" type="submit">${pt("save")}</button></form><div class="quick-item-options"><button type="button" class="secondary" data-action="new-extended-task">${pt("addExtended")}</button><button type="button" class="secondary" data-action="new-habit">${ht("create")}</button></div><p class="muted">${lt("temporary")}</p>`;
+  dialogContent.innerHTML=`<p class="muted">${pt("quickAddHint")}</p><form data-quick-item data-record-date="${esc(selectedDate)}"><label class="field">${pt("name")}<input name="name" maxlength="100" required autofocus></label><div class="task-fields"><label class="field">${pt("time")}<input name="time" type="time" value="${timeText(livingMinute)}" required></label><label class="field">${pt("kind")}<select name="kind"><option value="task" ${kind==="habit"?"":"selected"}>${pt("tasks")}</option><option value="habit" ${kind==="habit"?"selected":""}>${pt("habits")}</option></select></label></div><label class="field">${pt("path")}<select name="path">${lifePaths.map(path=>`<option value="${esc(path.id)}">${esc(pathName(path.id))}</option>`).join("")}</select></label>${priorityPicker("not-urgent-important",'name="priority"')}<p class="quick-item-status" role="status" aria-live="polite"></p><p class="quick-item-error" role="alert"></p><button class="primary" type="submit">${pt("save")}</button></form><div class="quick-item-options"><button type="button" class="secondary" data-action="new-extended-task">${pt("addExtended")}</button><button type="button" class="secondary" data-action="new-habit">${ht("create")}</button></div><p class="muted">${lt("temporary")}</p>`;
   dialogContent.querySelector('[name="name"]')?.focus();
 }
 let taskArchiveNoticeTimer=0;
@@ -448,7 +501,7 @@ document.addEventListener("click",event=>{
     }
     return;
   }
-  const filter=event.target.closest("[data-activity-filter]");if(filter){activityFilter=filter.dataset.activityFilter;render();return;}
+  const filter=event.target.closest("[data-activity-filter]");if(filter){activityFilter=filter.dataset.activityFilter;try{localStorage.setItem(activityFilterStorageKey,activityFilter)}catch{}render();return;}
   const check=event.target.closest("[data-activity-check]");if(check){
     const station=livingState().stations.find(item=>item.id===check.dataset.activityCheck),task=station?.tasks.find(item=>item.id===check.dataset.activityTask);
     if(!station||!task)return;
@@ -470,6 +523,11 @@ document.addEventListener("click",event=>{
   const path=event.target.closest("[data-life-path]");if(path){pathDetail(path.dataset.lifePath);return;}
   const idea=event.target.closest("[data-path-idea]");if(idea)ideaForm(idea.dataset.pathIdea,Number(idea.dataset.ideaIndex));
   const prayer=event.target.closest("[data-prayer-entry]");if(prayer){const labels={fajr:"fajr",dhuhr:"dhuhr",asr:"asrPrayer",maghrib:"maghrib",isha:"isha"},key=prayer.dataset.prayerEntry;if(!labels[key])return;const calculated=calculatePrayers().times?.find(item=>item.key===key);showPrayerRecord(calculated||{key,label:labels[key],time:pt("noPrayerTime")});}
+});
+document.addEventListener("change",event=>{
+  if(event.target.matches("[data-local-tracker-date]")&&MihwerExtendedValidation.isDate(event.target.value)){
+    setJourneyDate(event.target.value);
+  }
 });
 document.addEventListener("submit",event=>{
   const form=event.target;

@@ -4,7 +4,9 @@ const { createServer } = require("node:http");
 const { randomBytes, randomUUID } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { extname, resolve, sep } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { isolatedSupabaseStatus } = require("./isolated-supabase-status.cjs");
+const { assertIsolatedTestConfig, assertIsolatedTestStatus } = require("./isolated-test-guard.cjs");
+const { cleanupTestUsers } = require("./cleanup-isolated-test-users.cjs");
 const { createHandler } = require("../api/_lib/mihwar-data");
 const { createAttachmentHandler } = require("../api/_lib/mihwar-attachments");
 const { createAccessHandler } = require("../api/_lib/access");
@@ -12,7 +14,7 @@ const { IdentityError } = require("../api/_lib/identity");
 
 const PROJECT_ID = "mihwer-isolated-test";
 const WORKDIR = process.env.MIHWAR_LOCAL_SUPABASE_WORKDIR;
-const STATIC_ROOT = resolve(__dirname, "..", "public");
+const STATIC_ROOT = resolve(__dirname, "..", "build-output");
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -64,12 +66,6 @@ async function expectJson(response, message) {
   return response.json();
 }
 
-function localStatus(workdir) {
-  const result = spawnSync("supabase", ["status", "--workdir", workdir, "-o", "json"], { encoding: "utf8" });
-  if (result.error || result.status !== 0) throw new Error("isolated_supabase_status_unavailable");
-  return JSON.parse(result.stdout);
-}
-
 async function createUser({ baseUrl, anonKey, adminHeaders, suffix, users }, label) {
   const email = `mihwar-browser-${label}-${suffix}@example.test`;
   const password = `${randomBytes(24).toString("base64url")}A1!`;
@@ -80,14 +76,7 @@ async function createUser({ baseUrl, anonKey, adminHeaders, suffix, users }, lab
   });
   const created = await expectJson(response, "local_test_user_create_failed");
   const user = created.user || created;
-  users.push({ id: user.id, accessToken: null });
-  const profile = await fetch(`${baseUrl}/rest/v1/mihwer_users`, {
-    method: "POST",
-    headers: { ...adminHeaders, prefer: "return=minimal" },
-    body: JSON.stringify({ id: user.id })
-  });
-  if (!profile.ok) throw new Error(`local_test_profile_create_failed:${profile.status}`);
-
+  users.push({ id: user.id, email, accessToken: null, refreshToken: null });
   const signedIn = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
     method: "POST",
     headers: { apikey: anonKey, "content-type": "application/json" },
@@ -110,6 +99,7 @@ async function createUser({ baseUrl, anonKey, adminHeaders, suffix, users }, lab
   const trialState = await expectJson(trial, "local_test_trial_start_failed");
   if (trialState.status !== "trial_active") throw new Error("local_test_trial_start_invalid");
   users.at(-1).accessToken = session.access_token;
+  users.at(-1).refreshToken = session.refresh_token;
 }
 
 async function serveStatic(request, response) {
@@ -153,7 +143,9 @@ async function main() {
       !/enable_signup\s*=\s*false/.test(config)) {
     throw new Error("Refusing browser harness: isolated Mihwar project or local auth hook configuration mismatch.");
   }
-  const local = localStatus(workdir);
+  assertIsolatedTestConfig(config);
+  const local = isolatedSupabaseStatus(workdir);
+  assertIsolatedTestStatus(local);
   const baseUrl = local.API_URL;
   const anonKey = local.ANON_KEY;
   const serviceKey = local.SERVICE_ROLE_KEY;
@@ -171,6 +163,7 @@ async function main() {
   };
   const users = [];
   const suffix = randomUUID();
+  try {
   await createUser({ baseUrl, anonKey, adminHeaders, suffix, users }, "owner");
   await createUser({ baseUrl, anonKey, adminHeaders, suffix, users }, "second");
 
@@ -208,11 +201,25 @@ async function main() {
           json(response, 400, { error: { code: "invalid_local_test_user" } });
           return;
         }
-        json(response, 200, { access_token: users[index].accessToken });
+        json(response, 200, { access_token: users[index].accessToken, refresh_token: users[index].refreshToken });
         return;
       }
       if (url.pathname === "/__mihwer_test/health") {
         json(response, 200, { ok: true, project: PROJECT_ID });
+        return;
+      }
+      if (url.pathname === "/api/v1/auth-config") {
+        if (request.method !== "GET") {
+          response.writeHead(405, { allow: "GET", "cache-control": "no-store" });
+          response.end(JSON.stringify({ error: "Method not allowed." }));
+          return;
+        }
+        json(response, 200, {
+          supabaseUrl: baseUrl,
+          supabaseAnonKey: anonKey,
+          emailAuthEnabled: false,
+          phoneAuthEnabled: false
+        });
         return;
       }
       if (url.pathname.startsWith("/api/v1/")) {
@@ -255,17 +262,20 @@ async function main() {
     if (stopping) return;
     stopping = true;
     await new Promise(resolvePromise => server.close(resolvePromise));
-    for (const user of users.reverse()) {
-      const deleted = await fetch(`${baseUrl}/auth/v1/admin/users/${user.id}`, {
-        method: "DELETE",
-        headers: adminHeaders
-      });
-      if (!deleted.ok) process.stderr.write(`local_test_user_cleanup_failed:${deleted.status}\n`);
+    try {
+      await cleanupTestUsers({ users, baseUrl, adminHeaders });
+      process.exitCode = 0;
+    } catch (error) {
+      process.stderr.write(`${error.message}\n`);
+      process.exitCode = 1;
     }
-    process.exitCode = 0;
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
+  } catch (error) {
+    await cleanupTestUsers({ users, baseUrl, adminHeaders });
+    throw error;
+  }
 }
 
 main().catch(error => {

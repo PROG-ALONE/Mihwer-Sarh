@@ -67,6 +67,35 @@ test("trial start and code redemption call server-side transactional RPCs", asyn
   assert.doesNotMatch(calls[1].options.body, /ABCD-EFGH-JK23/);
 });
 
+test("a standalone read-only trial can start or redeem without permitting linked access changes", async () => {
+  const calls = [];
+  const readOnlyProvider = {
+    async verifyIdentity() {
+      return {
+        issuer: "https://mihwar.test.invalid",
+        subject: "user-a",
+        mihwarUserId: "00000000-0000-4000-8000-000000000001",
+        databaseAccessToken: "test-database-token",
+        permissions: ["data:read", "access:manage"]
+      };
+    }
+  };
+  const fetchImpl = async url => {
+    calls.push(new URL(url).pathname);
+    return jsonResponse({ status: "trial_expired" });
+  };
+  const standalone = await createAccessHandler({ provider: readOnlyProvider, env: environment, fetchImpl });
+  assert.equal((await standalone(request("POST", "start", {}))).status, 200);
+  assert.equal((await standalone(request("POST", "redeem", { code: "ABCD-EFGH-JK23" }))).status, 200);
+  assert.deepEqual(calls, ["/rest/v1/rpc/start_own_trial", "/rest/v1/rpc/redeem_activation_code"]);
+  const linked = await createAccessHandler({
+    provider: readOnlyProvider, env: { ...environment, MIHWAR_SARH_MODE: "linked" }, fetchImpl
+  });
+  assert.equal((await linked(request("POST", "start", {}))).status, 403);
+  assert.equal((await linked(request("POST", "redeem", { code: "ABCD-EFGH-JK23" }))).status, 409);
+  assert.equal(calls.length, 2);
+});
+
 test("invalid redemption input and unsupported methods never reach the database", async () => {
   let calls = 0;
   const handler = await createAccessHandler({
@@ -92,10 +121,10 @@ test("redemption failures are presented as one non-enumerating rejection", async
 
 test("access endpoint remains closed when the trusted identity adapter is unavailable", async () => {
   const { SarhIdentityProvider } = require("./_lib/identity");
-  const handler = await createAccessHandler({ provider: new SarhIdentityProvider() });
+  const handler = await createAccessHandler({ provider: new SarhIdentityProvider({ env: {} }) });
   const result = await handler(request("GET", "status"));
   assert.equal(result.status, 503);
-  assert.equal(result.body.error.code, "sarh_identity_contract_unavailable");
+  assert.equal(result.body.error.code, "identity_provider_unavailable");
 });
 
 function adminRequest(method, action, body, query = {}) {
@@ -181,10 +210,10 @@ test("non-owner database refusals are reported as owner_required without details
   assert.deepEqual(result.body, { error: { code: "owner_required" } });
 });
 
-test("admin endpoint stays closed without the trusted Sarh identity contract", async () => {
+test("admin endpoint stays closed without the trusted Sarh identity configuration", async () => {
   const { SarhIdentityProvider } = require("./_lib/identity");
-  const handler = await createAccessHandler({ provider: new SarhIdentityProvider() });
+  const handler = await createAccessHandler({ provider: new SarhIdentityProvider({ env: {} }) });
   const result = await handler(adminRequest("POST", "admin-issue-code", { duration_days: 30, max_uses: 1 }));
   assert.equal(result.status, 503);
-  assert.equal(result.body.error.code, "sarh_identity_contract_unavailable");
+  assert.equal(result.body.error.code, "identity_provider_unavailable");
 });

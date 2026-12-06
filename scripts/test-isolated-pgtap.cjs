@@ -3,6 +3,8 @@
 const { spawnSync } = require("node:child_process");
 const { readFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
+const { isolatedSupabaseStatus } = require("./isolated-supabase-status.cjs");
+const { assertIsolatedTestConfig, assertIsolatedTestStatus } = require("./isolated-test-guard.cjs");
 
 const workdir = process.env.MIHWAR_LOCAL_SUPABASE_WORKDIR;
 if (!workdir) {
@@ -14,6 +16,8 @@ const config = readFileSync(join(isolatedWorkdir, "supabase", "config.toml"), "u
 if (!/^project_id\s*=\s*"mihwer-isolated-test"\s*$/m.test(config)) {
   throw new Error("Refusing pgTAP run: the configured project is not mihwer-isolated-test.");
 }
+assertIsolatedTestConfig(config);
+assertIsolatedTestStatus(isolatedSupabaseStatus(isolatedWorkdir));
 
 const result = spawnSync("supabase", [
   "test",

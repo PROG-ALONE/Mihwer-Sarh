@@ -4,19 +4,33 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { createApiClient } = require("./api-client");
-const { MODULES, createModuleRecordsController, recordToDraft } = require("./module-records");
+const { MODULES, createModuleRecordsRepository, createModuleRecordsController, recordToDraft } = require("./module-records");
 const { periodRange } = require("./task-slice");
+const { ISOLATED_API_URL, assertNotPersonalHost } = require("../scripts/isolated-test-guard.cjs");
 
 const apiBase = process.env.MIHWAR_INTEGRATION_API_URL;
 const tokenA = process.env.MIHWAR_INTEGRATION_BEARER_TOKEN;
 const tokenB = process.env.MIHWAR_INTEGRATION_SECOND_BEARER_TOKEN;
-const configured = Boolean(apiBase && tokenA && tokenB && process.env.MIHWAR_INTEGRATION_ENV === "isolated-test" &&
-  process.env.MIHWAR_INTEGRATION_ALLOWED_HOST);
+const supabaseUrl = process.env.MIHWAR_INTEGRATION_SUPABASE_URL;
+const supabaseAnonKey = process.env.MIHWAR_INTEGRATION_SUPABASE_ANON_KEY;
+const configured = Boolean(apiBase && tokenA && tokenB && supabaseUrl && supabaseAnonKey &&
+  process.env.MIHWAR_INTEGRATION_ENV === "isolated-test" &&
+  process.env.MIHWAR_INTEGRATION_ALLOWED_HOST && process.env.MIHWAR_INTEGRATION_SUPABASE_ALLOWED_HOST);
 
 function base() {
   const url = new URL(apiBase);
   if (url.host !== process.env.MIHWAR_INTEGRATION_ALLOWED_HOST) throw new Error("Integration host mismatch");
+  assertNotPersonalHost(url.host);
   if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("Remote tests require HTTPS");
+  return url.href.replace(/\/$/, "");
+}
+
+function localSupabaseBase() {
+  const url = new URL(supabaseUrl);
+  if (url.host !== process.env.MIHWAR_INTEGRATION_SUPABASE_ALLOWED_HOST ||
+      url.protocol !== "http:" || url.origin !== ISOLATED_API_URL) {
+    throw new Error("Direct database assertions require the isolated local Supabase host");
+  }
   return url.href.replace(/\/$/, "");
 }
 
@@ -41,7 +55,7 @@ async function journeyFor(api, stamp) {
 
 async function saveThrough(controller, key, record, draft) {
   controller.openEditor(key, record);
-  await controller.save(form(draft));
+  await controller.save(form({ ...controller.state.editing.draft, ...draft }));
   assert.equal(controller.state.error, "", `${key} save failed: ${controller.state.error} ${controller.state.editing?.invalid || ""}`);
   assert.equal(controller.state.editing, null, `${key} editor stayed open`);
 }
@@ -55,7 +69,7 @@ async function reloadedRows(token, ctx, key) {
   return list.rows;
 }
 
-test("every editable Mihwar module persists through the real API, survives reload and stays isolated", { skip: !configured }, async () => {
+test("core editable Mihwar modules persist through the real API, survive reload and stay isolated", { skip: !configured }, async () => {
   const stamp = `modules-${randomUUID()}`;
   const apiA = client(tokenA);
   const apiB = client(tokenB);
@@ -161,6 +175,58 @@ test("every editable Mihwar module persists through the real API, survives reloa
   assert.ok(Array.isArray(crossJourney) ? crossJourney.length === 0 : crossJourney.status >= 400);
 });
 
+test("a dated moment and its goal link survive a fresh controller and remain owner isolated", { skip: !configured }, async () => {
+  const apiA = client(tokenA);
+  const apiB = client(tokenB);
+  const stamp = `moment-${randomUUID()}`;
+  const journey = await journeyFor(apiA, stamp);
+  const context = { journeyId: journey.id, timeZone: "Asia/Riyadh", today: "2031-06-15", language: "en" };
+  const goal = (await apiA.request("goals", {
+    method: "POST", body: { title: stamp, time_horizon: "short", start_date: context.today, status: "active" }
+  }))[0];
+  const controller = createModuleRecordsController({ getClient: () => apiA });
+  const keys = ["notes", "note-goal-links"];
+  controller.render(context, keys);
+  await saveThrough(controller, "notes", null, {
+    kind: "moment", title: stamp, body: "Original memory", url: "", note_date: context.today
+  });
+  const moment = (await reloadedRows(tokenA, context, "notes")).find(row => row.title === stamp);
+  assert.ok(moment?.id);
+  assert.equal(moment.kind, "moment");
+  assert.equal(moment.note_date, context.today);
+  await controller.loadList("notes", { force: true });
+  await controller.loadList("goals", { force: true });
+  await saveThrough(controller, "note-goal-links", null, { note_id: moment.id, goal_id: goal.id });
+  const linked = (await reloadedRows(tokenA, context, "note-goal-links"))
+    .find(row => row.note_id === moment.id && row.goal_id === goal.id);
+  assert.ok(linked);
+  await controller.loadList("notes", { force: true });
+  const current = controller.findRecord("notes", moment.id);
+  await saveThrough(controller, "notes", current, {
+    ...recordToDraft(MODULES.find(item => item.key === "notes"), current, context),
+    body: "Edited memory"
+  });
+  const fresh = createModuleRecordsController({ getClient: () => apiA });
+  const handlers = {};
+  fresh.bind({ addEventListener(name, handler) { handlers[name] = handler; } });
+  fresh.state.active = "notes";
+  fresh.render(context, keys);
+  await fresh.loadList("notes", { force: true });
+  const filter = { elements: { search: { value: "Edited memory" }, kind: { value: "moment" } } };
+  handlers.submit({ target: { closest: selector => selector === "[data-note-filter]" ? filter : null }, preventDefault() {} });
+  assert.match(fresh.render(context, keys), /Edited memory/);
+  assert.deepEqual(await apiB.request("notes", { query: { id: moment.id, limit: 1 } }), []);
+  const foreignUpdate = await apiB.request("notes", {
+    method: "PATCH", query: { id: moment.id }, expectedVersion: moment.version + 1,
+    body: { body: "foreign edit" }
+  }).then(() => null, error => error);
+  assert.ok(foreignUpdate && foreignUpdate.status >= 400);
+  await fresh.archiveRecord("notes", moment.id);
+  assert.equal(fresh.state.error, "");
+  const archived = await apiA.request("notes", { query: { id: moment.id, include_archived: "true", limit: 1 } });
+  assert.ok(archived[0]?.deleted_at);
+});
+
 test("shopping items preserve list relationships, completion, archive and owner isolation", { skip: !configured }, async () => {
   const apiA = client(tokenA);
   const apiB = client(tokenB);
@@ -244,6 +310,369 @@ test("shopping items preserve list relationships, completion, archive and owner 
   assert.ok(ownerForgery && ownerForgery.status === 400, "client-supplied owner ids must be rejected");
 });
 
+test("module archives preserve rows, filter active lists and remain owner-scoped", { skip: !configured }, async () => {
+  const apiA = client(tokenA);
+  const apiB = client(tokenB);
+  const stamp = `archive-${randomUUID()}`;
+  const journey = await journeyFor(apiA, stamp);
+  const day = "2031-06-15";
+  const ctx = { journeyId: journey.id, timeZone: "Asia/Riyadh", today: day, language: "en" };
+  const cases = [
+    ["habits", { journey_id: journey.id, name: `${stamp} habit`, start_date: day, status: "paused" }, "deleted_at"],
+    ["calendar-events", { journey_id: journey.id, title: stamp, start_at: `${day}T09:00:00.000Z`, end_at: `${day}T10:00:00.000Z`, time_zone: "Asia/Riyadh" }, "deleted_at"],
+    ["projects", { title: stamp, status: "active" }, "deleted_at"],
+    ["goals", { title: stamp, time_horizon: "short", start_date: day }, "deleted_at"],
+    ["study-courses", { journey_id: journey.id, title: stamp }, "deleted_at"],
+    ["meal-logs", { journey_id: journey.id, occurred_at: `${day}T13:00:00.000Z`, time_zone: "Asia/Riyadh", meal_type: "lunch", description: stamp }, "deleted_at"],
+    ["notes", { kind: "note", body: stamp }, "deleted_at"],
+    ["financial-accounts", { name: stamp, currency: "SAR" }, "deleted_at"],
+    ["finance-categories", { name: stamp, transaction_kind: "expense" }, "archived_at"],
+    ["budgets", { name: stamp, currency: "SAR", period_kind: "monthly", start_date: day }, "deleted_at"],
+    ["shopping-lists", { title: stamp }, "deleted_at"]
+  ];
+
+  const controller = createModuleRecordsController({ getClient: () => apiA });
+  controller.render(ctx);
+  for (const [key, body, archiveColumn] of cases) {
+    const [created] = await apiA.request(key, { method: "POST", body });
+    assert.ok(created?.id, `${key} was not created`);
+    let linkedMilestone = null;
+    if (key === "projects") {
+      [linkedMilestone] = await apiA.request("project-milestones", {
+        method: "POST", body: { project_id: created.id, title: `${stamp} milestone`, status: "pending" }
+      });
+    }
+    await controller.loadList(key, { force: true });
+    assert.ok(controller.findRecord(key, created.id), `${key} was not loaded before archiving`);
+    await controller.archiveRecord(key, created.id);
+    assert.equal(controller.state.error, "", `${key} archive failed`);
+    if (key === "habits") {
+      const archivedHabit = await apiA.request(key, { query: { id: created.id, include_archived: "true", limit: 1 } });
+      assert.equal(archivedHabit[0]?.status, "paused", "archiving a habit must preserve its prior status");
+    }
+
+    const activeRows = await apiA.request(key, { query: { id: created.id, limit: 1 } });
+    assert.deepEqual(activeRows, [], `${key} archive remained in the active list`);
+    const archivedRows = await apiA.request(key, { query: { id: created.id, include_archived: "true", limit: 1 } });
+    assert.equal(archivedRows[0]?.id, created.id, `${key} was not readable in the owner's archive`);
+    const competingRestore = await Promise.all([
+      apiA.request(key, {
+        method: "PATCH", query: { id: created.id }, expectedVersion: archivedRows[0].version,
+        body: { [archiveColumn]: archivedRows[0][archiveColumn] }
+      }).then(() => "saved", error => error.status),
+      apiA.request(key, {
+        method: "PATCH", query: { id: created.id }, expectedVersion: archivedRows[0].version,
+        body: { [archiveColumn]: archivedRows[0][archiveColumn] }
+      }).then(() => "saved", error => error.status)
+    ]);
+    assert.deepEqual(competingRestore.sort((a, b) => String(a).localeCompare(String(b))), [409, "saved"], `${key} concurrent updates must be version guarded`);
+    const afterRace = await apiA.request(key, { query: { id: created.id, include_archived: "true", limit: 1 } });
+    assert.equal(afterRace[0]?.id, created.id, `${key} concurrent update lost the owner record`);
+    if (linkedMilestone) {
+      const linked = await apiA.request("project-milestones", { query: { id: linkedMilestone.id, limit: 1 } });
+      assert.equal(linked[0]?.project_id, created.id, "archiving a project must preserve its milestone relationship");
+    }
+
+    controller.state.archivedView = true;
+    await controller.loadList(key, { force: true, includeArchived: true });
+    await controller.archiveRecord(key, created.id, true);
+    assert.equal(controller.state.error, "", `${key} restore failed`);
+    const restoredRows = await apiA.request(key, { query: { id: created.id, limit: 1 } });
+    assert.equal(restoredRows[0]?.id, created.id, `${key} was not restored to the active list`);
+    if (key === "habits") {
+      assert.equal(restoredRows[0]?.status, "paused", "restoring a habit must recover its prior status");
+      controller.state.archivedView = false;
+      await controller.loadList(key, { force: true });
+      await controller.archiveRecord(key, created.id);
+      assert.equal(controller.state.error, "", "repeated habit archive failed");
+      controller.state.archivedView = true;
+      await controller.loadList(key, { force: true, includeArchived: true });
+      await controller.archiveRecord(key, created.id, true);
+      const repeatedRestore = await apiA.request(key, { query: { id: created.id, limit: 1 } });
+      assert.equal(repeatedRestore[0]?.status, "paused", "repeated archive/restore must preserve habit status");
+    }
+    const staleRestore = await apiA.request(key, {
+      method: "PATCH", query: { id: created.id }, expectedVersion: created.version,
+      body: { [archiveColumn]: null }
+    }).then(() => null, error => error);
+    assert.ok(staleRestore && staleRestore.status >= 400, `${key} stale restore must not overwrite a newer version`);
+
+    const foreignRows = await apiB.request(key, { query: { id: created.id, limit: 1 } });
+    assert.deepEqual(foreignRows, [], `${key} leaked to another user`);
+    const foreignUpdate = await apiB.request(key, {
+      method: "PATCH", query: { id: created.id }, expectedVersion: created.version,
+      body: { [archiveColumn]: new Date().toISOString() }
+    }).then(() => null, error => error);
+    assert.ok(foreignUpdate && foreignUpdate.status >= 400, `${key} was modifiable by another user`);
+    controller.state.archivedView = false;
+  }
+
+  const [list] = await apiA.request("shopping-lists", { method: "POST", body: { title: `${stamp} items` } });
+  const [item] = await apiA.request("shopping-items", {
+    method: "POST", body: { list_id: list.id, name: `${stamp} item` }
+  });
+  await controller.loadList("shopping-items", { force: true });
+  await controller.archiveRecord("shopping-items", item.id);
+  assert.deepEqual(await apiA.request("shopping-items", { query: { id: item.id, limit: 1 } }), []);
+  controller.state.archivedView = true;
+  await controller.loadList("shopping-items", { force: true, includeArchived: true });
+  assert.ok(controller.findRecord("shopping-items", item.id));
+  await controller.archiveRecord("shopping-items", item.id, true);
+  const restoredItem = await apiA.request("shopping-items", { query: { id: item.id, limit: 1 } });
+  assert.equal(restoredItem[0]?.list_id, list.id);
+  assert.deepEqual(await apiB.request("shopping-items", { query: { id: item.id, include_archived: "true", limit: 1 } }), []);
+
+  const recordDay = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const [habitWithRecord] = await apiA.request("habits", {
+    method: "POST", body: { journey_id: journey.id, name: `${stamp} history habit`, start_date: recordDay, status: "active" }
+  });
+  const [habitRecord] = await apiA.request("habit-records", {
+    method: "POST", body: { habit_id: habitWithRecord.id, local_date: recordDay, status: "completed", amount: 1 }
+  });
+  controller.state.active = "habits";
+  controller.state.archivedView = false;
+  await controller.loadList("habits", { force: true, includeArchived: false });
+  await controller.archiveRecord("habits", habitWithRecord.id);
+  const historyWhileArchived = await apiA.request("habit-records", { query: { id: habitRecord.id, limit: 1 } });
+  assert.equal(historyWhileArchived[0]?.habit_id, habitWithRecord.id, "archiving a habit must preserve its historical records");
+  controller.state.archivedView = true;
+  await controller.loadList("habits", { force: true, includeArchived: true });
+  await controller.archiveRecord("habits", habitWithRecord.id, true);
+  const restoredHistory = await apiA.request("habit-records", { query: { id: habitRecord.id, limit: 1 } });
+  assert.equal(restoredHistory[0]?.id, habitRecord.id, "restoring a habit must keep its historical record");
+
+  const [legacyArchivedHabit] = await apiA.request("habits", {
+    method: "POST", body: { journey_id: journey.id, name: `${stamp} legacy archived habit`, start_date: recordDay, status: "archived" }
+  });
+  assert.deepEqual(await apiA.request("habits", { query: { id: legacyArchivedHabit.id, limit: 1 } }), []);
+  const legacyArchive = await apiA.request("habits", {
+    query: { id: legacyArchivedHabit.id, include_archived: "true", limit: 1 }
+  });
+  assert.equal(legacyArchive[0]?.status, "archived");
+  controller.state.archivedView = true;
+  await controller.loadList("habits", { force: true, includeArchived: true });
+  await controller.archiveRecord("habits", legacyArchivedHabit.id, true);
+  const restoredLegacyHabit = await apiA.request("habits", { query: { id: legacyArchivedHabit.id, limit: 1 } });
+  assert.equal(restoredLegacyHabit[0]?.status, "active", "legacy archived habits restore to the safe active default");
+});
+
+test("study lessons, budget limits, subtasks and all relationship modules persist through the UI repository", {
+  skip: !configured
+}, async () => {
+  const apiA = client(tokenA);
+  const apiB = client(tokenB);
+  const stamp = `related-modules-${randomUUID()}`;
+  const journey = await journeyFor(apiA, stamp);
+  const day = "2031-07-12";
+  const ctx = { journeyId: journey.id, timeZone: "Asia/Riyadh", today: day, language: "en" };
+  const [goal] = await apiA.request("goals", {
+    method: "POST", body: { title: `${stamp} goal`, time_horizon: "short", start_date: day }
+  });
+  const [project] = await apiA.request("projects", { method: "POST", body: { title: `${stamp} project` } });
+  const [task] = await apiA.request("tasks", {
+    method: "POST", body: { journey_id: journey.id, title: `${stamp} task`, start_date: day }
+  });
+  const [habit] = await apiA.request("habits", {
+    method: "POST", body: { journey_id: journey.id, name: `${stamp} habit`, start_date: day }
+  });
+  const [note] = await apiA.request("notes", {
+    method: "POST", body: { kind: "note", title: `${stamp} note`, body: stamp }
+  });
+  const [course] = await apiA.request("study-courses", {
+    method: "POST", body: { journey_id: journey.id, title: `${stamp} course` }
+  });
+  const [budget] = await apiA.request("budgets", {
+    method: "POST", body: { name: `${stamp} budget`, currency: "SAR", period_kind: "monthly", start_date: day }
+  });
+  const [category] = await apiA.request("finance-categories", {
+    method: "POST", body: { name: `${stamp} category`, transaction_kind: "expense" }
+  });
+
+  const controller = createModuleRecordsController({ getClient: () => apiA });
+  controller.render(ctx, ["goal-task-links", "goal-habit-links", "note-goal-links", "note-task-links",
+    "note-project-links", "study-lessons", "budget-category-limits", "task-subtasks"]);
+  const links = [
+    ["goal-task-links", { goal_id: goal.id, task_id: task.id }],
+    ["goal-habit-links", { goal_id: goal.id, habit_id: habit.id }],
+    ["note-goal-links", { note_id: note.id, goal_id: goal.id }],
+    ["note-task-links", { note_id: note.id, task_id: task.id }],
+    ["note-project-links", { note_id: note.id, project_id: project.id }]
+  ];
+
+  for (const [key, draft] of links) {
+    await saveThrough(controller, key, null, draft);
+    const rows = await apiA.request(key, { query: { limit: 100 } });
+    const saved = rows.find(row => Object.values(draft).every((value, index) =>
+      value === row[Object.keys(draft)[index]]));
+    assert.ok(saved, `${key} did not persist through the module repository`);
+    assert.deepEqual(await apiB.request(key, { query: { limit: 100 } }), [], `${key} leaked to the second user`);
+    assert.equal(MODULES.find(definition => definition.key === key).editable, false, `${key} must remain append-only`);
+  }
+
+  await saveThrough(controller, "study-lessons", null, {
+    course_id: course.id, title: `${stamp} lesson`, sort_order: "1", status: "pending"
+  });
+  const [lesson] = await apiA.request("study-lessons", { query: { limit: 100 } });
+  assert.equal(lesson.title, `${stamp} lesson`);
+  assert.deepEqual(await apiB.request("study-lessons", { query: { id: lesson.id, limit: 1 } }), []);
+  await controller.loadList("study-lessons", { force: true });
+  await saveThrough(controller, "study-lessons", controller.findRecord("study-lessons", lesson.id), {
+    course_id: course.id, title: `${stamp} lesson updated`, sort_order: "1", status: "completed"
+  });
+  assert.equal((await apiA.request("study-lessons", { query: { id: lesson.id, limit: 1 } }))[0]?.status, "completed");
+  assert.deepEqual(await apiB.request("study-lessons", { query: { id: lesson.id, limit: 1 } }), []);
+
+  await saveThrough(controller, "budget-category-limits", null, {
+    budget_id: budget.id, category_id: category.id, amount_limit: "125.50"
+  });
+  const [limit] = await apiA.request("budget-category-limits", { query: { limit: 100 } });
+  assert.equal(Number(limit.amount_limit), 125.5);
+  assert.deepEqual(await apiB.request("budget-category-limits", { query: { id: limit.id, limit: 1 } }), []);
+  await controller.loadList("budget-category-limits", { force: true });
+  await saveThrough(controller, "budget-category-limits", controller.findRecord("budget-category-limits", limit.id), {
+    budget_id: budget.id, category_id: category.id, amount_limit: "150.00"
+  });
+  assert.equal(Number((await apiA.request("budget-category-limits", { query: { id: limit.id, limit: 1 } }))[0]?.amount_limit), 150);
+  assert.deepEqual(await apiB.request("budget-category-limits", { query: { id: limit.id, limit: 1 } }), []);
+
+  await saveThrough(controller, "task-subtasks", null, {
+    task_id: task.id, title: `${stamp} subtask`, due_date: day, sort_order: "0"
+  });
+  let [subtask] = await apiA.request("task-subtasks", { query: { journey_id: journey.id, limit: 100 } });
+  assert.equal(subtask.title, `${stamp} subtask`);
+  await controller.loadList("task-subtasks", { force: true });
+  await saveThrough(controller, "task-subtasks", controller.findRecord("task-subtasks", subtask.id), {
+    task_id: task.id, title: `${stamp} subtask updated`, due_date: day, sort_order: "1"
+  });
+  subtask = (await apiA.request("task-subtasks", { query: { id: subtask.id, journey_id: journey.id, limit: 1 } }))[0];
+  assert.equal(subtask.title, `${stamp} subtask updated`);
+  const foreignUpdate = await apiB.request("task-subtasks", {
+    method: "PATCH", query: { id: subtask.id }, expectedVersion: subtask.version, body: { title: "foreign update" }
+  }).then(() => null, error => error);
+  assert.ok(foreignUpdate && foreignUpdate.status >= 400, "another user must not update this subtask");
+  await controller.archiveRecord("task-subtasks", subtask.id);
+  assert.deepEqual(await apiA.request("task-subtasks", { query: { id: subtask.id, journey_id: journey.id, limit: 1 } }), []);
+  const archived = await apiA.request("task-subtasks", { query: { id: subtask.id, journey_id: journey.id, include_archived: "true", limit: 1 } });
+  assert.equal(archived[0]?.id, subtask.id);
+  controller.state.archivedView = true;
+  await controller.loadList("task-subtasks", { force: true, includeArchived: true });
+  await controller.archiveRecord("task-subtasks", subtask.id, true);
+  assert.equal((await apiA.request("task-subtasks", { query: { id: subtask.id, journey_id: journey.id, limit: 1 } }))[0]?.id, subtask.id);
+  assert.deepEqual(await apiB.request("task-subtasks", { query: { id: subtask.id, limit: 1 } }), []);
+});
+
+test("all composite-key relationships paginate, isolate owners and restrict parent deletion", { skip: !configured, timeout: 180_000 }, async () => {
+  const stamp = `relationship-pages-${randomUUID()}`;
+  const apiA = client(tokenA);
+  const apiB = client(tokenB);
+  const journey = await journeyFor(apiA, stamp);
+  const createRows = async (resource, count, makeBody) => {
+    const records = [];
+    for (let start = 0; start < count; start += 10) {
+      const batch = await Promise.all(Array.from({ length: Math.min(10, count - start) }, (_, offset) =>
+        apiA.request(resource, { method: "POST", body: makeBody(start + offset) })
+      ));
+      records.push(...batch.map(rows => rows[0]));
+    }
+    assert.equal(records.length, count, `${resource} fixture count`);
+    assert.ok(records.every(record => record?.id), `${resource} fixture IDs`);
+    return records;
+  };
+  const goals = await createRows("goals", 101, index => ({
+    title: `${stamp} goal ${index}`, time_horizon: "short", start_date: "2031-01-01"
+  }));
+  const projects = await createRows("projects", 101, index => ({ title: `${stamp} project ${index}` }));
+  const tasks = await createRows("tasks", 101, index => ({
+    journey_id: journey.id, title: `${stamp} task ${index}`, start_date: "2031-01-01"
+  }));
+  const habits = await createRows("habits", 101, index => ({
+    journey_id: journey.id, name: `${stamp} habit ${index}`, start_date: "2031-01-01"
+  }));
+  const [note] = await createRows("notes", 1, () => ({ kind: "note", title: `${stamp} note`, body: "" }));
+  const anchorGoal = goals[0];
+  const relations = [
+    { resource: "goal-project-links", firstField: "goal_id", secondField: "project_id", firstId: anchorGoal.id,
+      targets: projects, table: "projects" },
+    { resource: "goal-task-links", firstField: "goal_id", secondField: "task_id", firstId: anchorGoal.id,
+      targets: tasks, table: "tasks" },
+    { resource: "goal-habit-links", firstField: "goal_id", secondField: "habit_id", firstId: anchorGoal.id,
+      targets: habits, table: "habits" },
+    { resource: "note-goal-links", firstField: "note_id", secondField: "goal_id", firstId: note.id,
+      targets: goals, table: "goals" },
+    { resource: "note-task-links", firstField: "note_id", secondField: "task_id", firstId: note.id,
+      targets: tasks, table: "tasks" },
+    { resource: "note-project-links", firstField: "note_id", secondField: "project_id", firstId: note.id,
+      targets: projects, table: "projects" }
+  ];
+
+  for (const relation of relations) {
+    const bodyFor = target => ({ [relation.firstField]: relation.firstId, [relation.secondField]: target.id });
+    for (let start = 0; start < 100; start += 10) {
+      await Promise.all(relation.targets.slice(start, start + 10).map(target =>
+        apiA.request(relation.resource, { method: "POST", body: bodyFor(target) })
+      ));
+    }
+
+    const concurrent = await Promise.allSettled([
+      apiA.request(relation.resource, { method: "POST", body: bodyFor(relation.targets[100]) }),
+      apiA.request(relation.resource, { method: "POST", body: bodyFor(relation.targets[100]) })
+    ]);
+    assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1, `${relation.resource} one concurrent insert`);
+    assert.equal(concurrent.filter(result => result.status === "rejected").length, 1, `${relation.resource} duplicate insert rejected`);
+
+    const repository = createModuleRecordsRepository(() => apiA);
+    const allRows = await repository.listResource(relation.resource);
+    const ownRows = allRows.filter(row => row[relation.firstField] === relation.firstId);
+    assert.equal(ownRows.length, 101, `${relation.resource} complete pages`);
+    assert.equal(new Set(ownRows.map(row => `${row[relation.firstField]}:${row[relation.secondField]}`)).size, 101,
+      `${relation.resource} no duplicate rows`);
+    assert.deepEqual(ownRows.map(row => `${row[relation.firstField]}:${row[relation.secondField]}`),
+      [...ownRows].sort((a, b) => {
+        const first = b[relation.firstField].localeCompare(a[relation.firstField]);
+        return first || b[relation.secondField].localeCompare(a[relation.secondField]);
+      }).map(row => `${row[relation.firstField]}:${row[relation.secondField]}`),
+    `${relation.resource} stable order`);
+
+    assert.deepEqual(await apiB.request(relation.resource, { query: { limit: 100 } }), [],
+      `${relation.resource} should be hidden from the other owner`);
+    await assert.rejects(() => apiB.request(relation.resource, {
+      method: "POST", body: bodyFor(relation.targets[0])
+    }), `${relation.resource} cross-owner relation must be rejected`);
+    await assert.rejects(() => apiA.request(relation.resource, {
+      method: "PATCH", query: { id: relation.targets[0].id, expected_version: 1 }, body: {}
+    }), `${relation.resource} append-only updates must be rejected`);
+    await assert.rejects(() => apiA.request(relation.resource, {
+      method: "DELETE", query: { id: relation.targets[0].id }
+    }), `${relation.resource} relation deletes must be rejected`);
+  }
+
+  const uiController = createModuleRecordsController({ getClient: () => apiA });
+  const context = { journeyId: journey.id, timeZone: "Asia/Riyadh", today: "2031-01-01", language: "en" };
+  uiController.state.active = "goal-project-links";
+  uiController.render(context);
+  await uiController.loadList("goal-project-links", { force: true });
+  const uiRows = uiController.state.lists.get("goal-project-links");
+  assert.equal(uiRows.status, "ready");
+  assert.equal(uiRows.rows.filter(row => row.goal_id === anchorGoal.id).length, 101,
+    "the UI module repository should receive all goal-project pages");
+
+  const supabase = localSupabaseBase();
+  for (const [table, id] of [
+    ["goals", anchorGoal.id], ["projects", projects[0].id], ["tasks", tasks[0].id],
+    ["habits", habits[0].id], ["notes", note.id]
+  ]) {
+    const response = await fetch(`${supabase}/rest/v1/${table}?id=eq.${id}`, {
+      method: "DELETE",
+      headers: {
+        apikey: supabaseAnonKey,
+        authorization: `Bearer ${tokenA}`,
+        prefer: "return=representation"
+      }
+    });
+    assert.equal(response.status, 409, `${table} with linked records must be restricted from hard deletion`);
+  }
+});
+
 test("Journey day, week, month and year rebuild chronologically from source records", { skip: !configured }, async () => {
   const api = client(tokenA);
   const stamp = `journey-period-${randomUUID()}`;
@@ -315,4 +744,99 @@ test("Journey day, week, month and year rebuild chronologically from source reco
   });
   assert.equal(recovered.filter(row => row.description?.startsWith(stamp)).length, 2);
   assert.ok(recovered.some(row => row.id === target.id && row.description === `${stamp} edited at source`));
+});
+
+test("journey locations, paths and stations persist through the authenticated UI and reject cross-user access", { skip: !configured }, async () => {
+  const apiA = client(tokenA);
+  const apiB = client(tokenB);
+  const stamp = `road-${randomUUID()}`;
+  const journeyA = await journeyFor(apiA, stamp);
+  const journeyB = await journeyFor(apiB, stamp);
+  const context = { journeyId: journeyA.id, timeZone: "Asia/Riyadh", today: "2031-06-15", language: "en" };
+  const keys = ["locations", "journey-paths", "stations"];
+  const controller = createModuleRecordsController({ getClient: () => apiA });
+  controller.render(context, keys);
+
+  const cases = [
+    ["locations", {
+      label: `${stamp} location`, latitude: "24.7136", longitude: "46.6753",
+      time_zone: "Asia/Riyadh", consented_at: true
+    }, { label: `${stamp} updated location` }, "label", "deleted_at"],
+    ["journey-paths", {
+      slug: stamp, title: `${stamp} path`, description: "Original road", sort_order: "1"
+    }, { title: `${stamp} updated path` }, "title", "archived_at"]
+  ];
+  const created = new Map();
+  for (const [key, draft, change, changedField, lifecycle] of cases) {
+    await saveThrough(controller, key, null, draft);
+    await controller.loadList(key, { force: true });
+    const row = controller.state.lists.get(key).rows.find(item =>
+      Object.values(item).some(value => typeof value === "string" && value.includes(stamp)));
+    assert.ok(row?.id, `${key} was not persistently readable after create`);
+    created.set(key, row);
+    const definition = MODULES.find(item => item.key === key);
+    await saveThrough(controller, key, row, { ...recordToDraft(definition, row, context), ...change });
+    const reloaded = (await reloadedRows(tokenA, context, key)).find(item => item.id === row.id);
+    assert.equal(reloaded?.[changedField], change[changedField], `${key} update did not persist`);
+    assert.ok(reloaded.version > row.version, `${key} update did not advance the version`);
+
+    assert.deepEqual(await apiB.request(definition.resource, { query: { id: row.id, limit: 1 } }), [],
+      `${key} was visible to another authenticated owner`);
+    const foreignUpdate = await apiB.request(definition.resource, {
+      method: "PATCH", query: { id: row.id }, expectedVersion: reloaded.version,
+      body: { [changedField]: "cross-user overwrite" }
+    }).then(() => null, error => error);
+    assert.equal(foreignUpdate?.status, 409, `${key} cross-user update was not rejected`);
+    const forgedOwner = await apiA.request(definition.resource, {
+      method: "POST", body: { ...draft, owner_id: "00000000-0000-4000-8000-000000000099" }
+    }).then(() => null, error => error);
+    assert.equal(forgedOwner?.status, 400, `${key} accepted a client-supplied owner`);
+
+    if (key === "locations") {
+      await controller.archiveRecord(key, row.id);
+      assert.equal(controller.state.error, "", `${key} archive failed`);
+      assert.deepEqual(await apiA.request(definition.resource, { query: { id: row.id, limit: 1 } }), [],
+        `${key} archive remained in the active list`);
+      const archived = await apiA.request(definition.resource, {
+        query: { id: row.id, include_archived: "true", limit: 1 }
+      });
+      assert.ok(archived[0]?.[lifecycle], `${key} archive was not persisted`);
+    }
+  }
+
+  const path = created.get("journey-paths");
+  await saveThrough(controller, "stations", null, {
+    path_id: path.id, title: `${stamp} station`, description: "First marker", sort_order: "2"
+  });
+  await controller.loadList("stations", { force: true });
+  const station = controller.state.lists.get("stations").rows.find(item => item.title === `${stamp} station`);
+  assert.ok(station?.id, "station was not persistently readable after create");
+  const stationDefinition = MODULES.find(item => item.key === "stations");
+  await saveThrough(controller, "stations", station, {
+    ...recordToDraft(stationDefinition, station, context), description: "Updated marker"
+  });
+  const savedStation = (await reloadedRows(tokenA, context, "stations")).find(item => item.id === station.id);
+  assert.equal(savedStation.description, "Updated marker");
+  assert.deepEqual(await apiB.request("stations", { query: { id: station.id, limit: 1 } }), [],
+    "station was visible to another authenticated owner");
+  const foreignStationUpdate = await apiB.request("stations", {
+    method: "PATCH", query: { id: station.id }, expectedVersion: savedStation.version,
+    body: { description: "cross-user overwrite" }
+  }).then(() => null, error => error);
+  assert.equal(foreignStationUpdate?.status, 409);
+
+  const foreignPathReference = await apiB.request("stations", {
+    method: "POST",
+    body: { journey_id: journeyB.id, path_id: path.id, title: `${stamp} invalid foreign reference`, sort_order: 0 }
+  }).then(() => null, error => error);
+  assert.ok(foreignPathReference && foreignPathReference.status >= 400,
+    "another owner's path was accepted as a station relationship");
+  await controller.archiveRecord("stations", station.id);
+  assert.ok((await apiA.request("stations", {
+    query: { id: station.id, include_archived: "true", limit: 1 }
+  }))[0]?.deleted_at);
+  await controller.archiveRecord("journey-paths", path.id);
+  assert.ok((await apiA.request("paths", {
+    query: { id: path.id, include_archived: "true", limit: 1 }
+  }))[0]?.archived_at);
 });

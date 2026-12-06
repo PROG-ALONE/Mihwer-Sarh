@@ -142,6 +142,9 @@ async function createAccessHandler({
       requirePermission(identity, "data:read");
       const action = request.query?.action;
       const method = String(request.method || "GET").toUpperCase();
+      if (env.MIHWAR_SARH_MODE === "linked" && action === "redeem") {
+        return response(409, { error: { code: "activation_managed_by_sarh" } });
+      }
       let rpc;
       let body = {};
       const adminAction = Object.hasOwn(ADMIN_ACTIONS, action) ? ADMIN_ACTIONS[action] : null;
@@ -150,7 +153,7 @@ async function createAccessHandler({
         rpc = adminAction.rpc;
         body = adminAction.body(method === "POST" ? parsePayload(request.body) : {}, request.query);
       } else if (action === "status" && method === "GET") rpc = "get_own_access_status";
-      else if (action === "start" && method === "POST") rpc = "start_own_trial";
+      else if (action === "start" && method === "POST") rpc = env.MIHWAR_SARH_MODE === "linked" ? "get_own_access_status" : "start_own_trial";
       else if (action === "redeem" && method === "POST") {
         rpc = "redeem_activation_code";
         body = { p_code_hash: activationCodeFromBody(request.body) };
@@ -158,7 +161,11 @@ async function createAccessHandler({
         return response(405, { error: { code: "method_not_allowed" } });
       }
 
-      requirePermission(identity, method === "GET" ? "data:read" : "data:write");
+      const standaloneAccessManagement = env.MIHWAR_SARH_MODE !== "linked" &&
+        (action === "start" || action === "redeem" || adminAction) &&
+        identity.permissions.includes("access:manage");
+      requirePermission(identity, method === "GET" ? "data:read" :
+        standaloneAccessManagement ? "access:manage" : "data:write");
       const result = await databaseRequest({
         baseUrl: env.MIHWAR_SUPABASE_URL,
         publicKey: env.MIHWAR_SUPABASE_ANON_KEY,

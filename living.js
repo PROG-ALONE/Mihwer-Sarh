@@ -201,7 +201,7 @@ let routeManualFocus=false;
 let livingZone=Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", locationStatus="";
 let followToday=true;
 let locationRequest=0;
-let prayerLocation=null, prayerCity="", prayerCountry="", prayerMethod="", prayerAsr="", prayerRamadan="", prayerRamadanDate="", prayerEditing=false;
+let prayerAuto=false, prayerLocation=null, prayerCity="", prayerCountry="", prayerMethod="", prayerAsr="", prayerRamadan="", prayerRamadanDate="", prayerEditing=false;
 let cachedPrayerKey="", cachedPrayerResult=null;
 let cachedSceneSolarKey="",cachedSceneSolarEvents=null;
 const prayerCountries={
@@ -572,17 +572,18 @@ function progressHeatmapModel(){
 function clockPanel() {
   const available=typeof Intl.supportedValuesOf==="function"?Intl.supportedValuesOf("timeZone"):[];
   const zones=[...new Set([livingZone,"UTC",...available])];
-  const themes={dark:["داكن","Dark"],light:["فاتح","Light"],blue:["أزرق","Blue"],maroon:["عنابي","Maroon"]};
+  const themes={auto:["تلقائي","Auto"],dark:["داكن","Dark"],light:["فاتح","Light"],blue:["أزرق","Blue"],maroon:["عنابي","Maroon"]};
+  const activeTheme=typeof themeChoice==="string"?themeChoice:document.body.dataset.theme||"dark";
   const traveler=globalThis.MihwerJourneySettings?.traveler||"boy";
   const controls=screen==="day"?timeControls():"";
   const heatmapModel=progressHeatmapModel();
-  return `<div class="prayer-settings"><label class="field mini-field">${t("language")}<select id="language"><option value="ar" ${language==="ar"?"selected":""}>العربية</option><option value="en" ${language==="en"?"selected":""}>English</option></select></label>
-    <label class="field mini-field">${t("theme")}<select id="theme">${Object.entries(themes).map(([id,label])=>`<option value="${id}" ${id===(document.body.dataset.theme||"dark")?"selected":""}>${label[language==="ar"?0:1]}</option>`).join("")}</select></label></div>
-    <label class="field mini-field">${lt("zone")}<select id="living-zone">${zones.map(zone=>`<option value="${esc(zone)}" ${zone===livingZone?"selected":""}>${esc(zone)}</option>`).join("")}</select></label>
+  return `<section class="settings-group"><h3>${language==="ar"?"العرض واللغة":"Display and language"}</h3><div class="prayer-settings"><label class="field mini-field">${t("language")}<select id="language"><option value="ar" ${language==="ar"?"selected":""}>العربية</option><option value="en" ${language==="en"?"selected":""}>English</option></select></label>
+    <label class="field mini-field">${t("theme")}<select id="theme">${Object.entries(themes).map(([id,label])=>`<option value="${id}" ${id===activeTheme?"selected":""}>${label[language==="ar"?0:1]}</option>`).join("")}</select></label></div>
+    <label class="field mini-field">${lt("zone")}<select id="living-zone">${zones.map(zone=>`<option value="${esc(zone)}" ${zone===livingZone?"selected":""}>${esc(zone)}</option>`).join("")}</select></label></section>
     <section class="journey-settings"><h3>${lt("dateTab")}</h3><div class="date-cards"><div class="summary-card"><small>${lt("gregorian")}</small><strong>${esc(calendarText("gregory"))}</strong></div><div class="summary-card"><small>${lt("hijri")}</small><strong>${esc(calendarText("islamic-umalqura"))}</strong></div></div><p class="muted">${lt("hijriNote")}</p><label class="field">${lt("currentDate")}<input id="journey-date-input" type="date" value="${esc(selectedDate)}"></label><button class="secondary" data-utility="today">${lt("todayButton")}</button></section>
     <label class="field mini-field">${t("compareTitle")}<select id="living-direction">${["flow","map","density"].map(id=>`<option value="${id}" ${id===direction?"selected":""}>${t(id)}</option>`).join("")}</select></label>
     <section class="journey-settings"><h3>${lt("settings")}</h3><label class="field">${lt("travelerSetting")}<select data-traveler-choice><option value="boy" ${traveler==="boy"?"selected":""}>${lt("boy")}</option><option value="girl" ${traveler==="girl"?"selected":""}>${lt("girl")}</option></select></label><label class="field">${lt("intentionSetting")}<textarea data-intention-setting rows="2" maxlength="180">${esc(livingState().dailyIntention||"")}</textarea></label><p class="muted">${lt("intentionHint")}</p></section>
-    ${globalThis.MihwerProgressHeatmap.render(heatmapModel,language)}
+    <details class="settings-statistics"><summary>${language==="ar"?"الإحصائيات":"Statistics"}</summary>${globalThis.MihwerProgressHeatmap.render(heatmapModel,language)}</details>
     ${controls}
     <div class="options"><button class="secondary" data-utility="prayer-settings">${lt("prayerSettings")}</button></div><details class="utility-details"><summary>${lt("details")}</summary><p>${lt("zoneNote")}</p><p>${lt("liveNote")}</p><p>${t("compareDesc")}</p><p>${t(direction==="flow"?"flowCaption":direction==="map"?"mapCaption":"densityCaption")}</p></details>
     <details class="utility-details settings-system-log"><summary>${lt("systemLog")} · ${globalThis.MihwerSystemLog?.entries.length||0}</summary><p>${lt("systemLogHint")}</p>${globalThis.MihwerSystemLog?.view()||""}</details>`;
@@ -607,11 +608,11 @@ function prayerPanel() {
     <div id="prayer-results" role="status" aria-live="polite">${prayerResults()}</div><details class="utility-details"><summary>${lt("details")}</summary><p>${lt("prayerBlocked")}</p><p>${lt("countryNote")}</p><p>${lt("hijriNote")}</p></details>`;
 }
 function calculatePrayers(forDate=selectedDate) {
-  const cacheKey=JSON.stringify([forDate,livingZone,prayerLocation,prayerCountry,prayerMethod,prayerAsr,prayerRamadan,prayerRamadanDate]);
+  const cacheKey=JSON.stringify([forDate,livingZone,prayerAuto,prayerLocation,prayerCountry,prayerMethod,prayerAsr,prayerRamadan,prayerRamadanDate]);
   if(cacheKey===cachedPrayerKey&&cachedPrayerResult)return cachedPrayerResult;
   const finish=result=>{cachedPrayerKey=cacheKey;cachedPrayerResult=result;return result;};
   if(!prayerLocation||!prayerCountry||!prayerMethod||!prayerAsr)return finish({error:"prayerSetup"});
-  if(prayerMethod==="UmmAlQura"&&(!prayerRamadan||prayerRamadanDate!==forDate))return finish({error:"ramadanSetup"});
+  if(prayerMethod==="UmmAlQura"&&!prayerAuto&&(!prayerRamadan||prayerRamadanDate!==forDate))return finish({error:"ramadanSetup"});
   if(!window.adhan)return finish({error:"libraryUnavailable"});
   const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(forDate);
   if(!match)return finish({error:"prayerUnavailable"});
@@ -621,7 +622,7 @@ function calculatePrayers(forDate=selectedDate) {
     const params=adhan.CalculationMethod[prayerMethod]();
     params.madhab=prayerAsr==="hanafi"?adhan.Madhab.Hanafi:adhan.Madhab.Shafi;
     params.highLatitudeRule=adhan.HighLatitudeRule.recommended(new adhan.Coordinates(prayerLocation.latitude,prayerLocation.longitude));
-    if(prayerMethod==="UmmAlQura"&&prayerRamadan==="yes"&&prayerRamadanDate===forDate)params.adjustments.isha=30;
+    if(prayerMethod==="UmmAlQura"&&(prayerAuto?globalThis.MihwerWorshipSchedule?.isRamadan(forDate):prayerRamadan==="yes"&&prayerRamadanDate===forDate))params.adjustments.isha=30;
     const calculated=new adhan.PrayerTimes(new adhan.Coordinates(prayerLocation.latitude,prayerLocation.longitude),date,params);
     const times=[["fajr","fajr"],["sunrise","sunrisePrayer"],["dhuhr","dhuhr"],["asr","asrPrayer"],["maghrib","maghrib"],["isha","isha"]];
     if(times.some(([key])=>!(calculated[key] instanceof Date)||!Number.isFinite(calculated[key].getTime())))return finish({error:"prayerUnavailable"});
@@ -652,6 +653,16 @@ function calculatePrayers(forDate=selectedDate) {
   }
 }
 globalThis.MihwerPrayerInputs=()=>({configuredZone:livingZone,calculate:calculatePrayers,translate:lt});
+// Daily worship panel supplies device location and method automatically; manual settings take precedence.
+globalThis.MihwerApplyAutoPrayerSettings=({latitude,longitude,method,asr})=>{
+  if(prayerLocation&&!prayerAuto)return;
+  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||!adhanMethodAvailable(method))return;
+  const next={latitude,longitude,source:"auto",label:prayerCity};
+  if(prayerAuto&&prayerLocation?.latitude===latitude&&prayerLocation?.longitude===longitude&&prayerMethod===method&&prayerAsr===asr)return;
+  prayerAuto=true;prayerLocation=next;prayerCountry=prayerCountry||"OTHER";prayerMethod=method;prayerAsr=asr==="hanafi"?"hanafi":"standard";cachedPrayerKey="";
+  if(typeof render==="function")render();
+};
+function adhanMethodAvailable(method){return Boolean(window.adhan&&typeof window.adhan.CalculationMethod[method]==="function");}
 function prayerResults() {
   const result=calculatePrayers();
   if(result.error)return `<p>${lt(result.error)}</p>`;
@@ -667,6 +678,8 @@ function prayerProgress(record) {
   return {total,done,ratio:done/total};
 }
 function prayerStatus(key) {
+  const external=globalThis.MihwerWorshipStatus?.(selectedDate,key);
+  if(external)return external;
   const record=livingState().prayerRecords?.[key];
   if(!record)return "scheduled";
   const progress=prayerProgress(record);
@@ -681,6 +694,8 @@ function recordActivityHistory(activity,key) {
   activity.history.push({key,at:new Date().toISOString()});
 }
 function routeEntries() {
+  const serverEntries=globalThis.MihwerServerRouteEntries?.();
+  if(Array.isArray(serverEntries))return MihwerJourneyTimeline.order(serverEntries);
   const events=[];
   const add=event=>events.push(event);
   for(const station of livingState().stations){
@@ -972,7 +987,7 @@ function dayStations() {
     <button type="button" class="journey-sleep-quick" data-utility="sleep" aria-label="${lt("sleepTab")}"><span class="journey-sleep-icon" aria-hidden="true">◒</span><span class="journey-sleep-copy"><strong>${lt("sleepTab")}</strong><small id="journey-sleep-summary">${esc(sleepQuickSummary())}</small></span><span class="journey-sleep-arrow" aria-hidden="true">↗</span></button>
     <div class="day-route" role="list" tabindex="0" aria-label="${t("journey")}">${items.map((item,index)=>{
     const station=item.station, task=item.task, completed=item.status==="completed", current=next?.id===item.id;
-    const action=item.sourceType==="prayer"?(item.prayer?`data-prayer-open="${esc(item.sourceId)}"`:`data-utility="prayer-settings"`):
+    const action=item.sourceType==="worship"?`data-worship-jump="${esc(item.sourceId)}"`:item.sourceType==="serverTask"?`data-server-task-jump="${esc(item.sourceId)}"`:item.sourceType==="prayer"?(item.prayer?`data-prayer-open="${esc(item.sourceId)}"`:`data-utility="prayer-settings"`):
       station?`data-living-open="${esc(station.id)}"`:item.sourceType==="activity"?`data-activity-open="${esc(item.sourceId)}"`:
       item.sourceType==="extendedTask"||item.sourceType==="extendedSubtask"?`data-extended-open="${esc(item.parentId||item.sourceId)}"`:
       item.sourceType==="recurringHabit"?`data-habit-open="${esc(item.sourceId)}"`:
@@ -980,7 +995,7 @@ function dayStations() {
     const start=item.startMinute===null?lt("activityUntimed"):timeText(item.startMinute);
     const end=item.endMinute!==null&&item.endMinute!==item.startMinute?` – ${timeText(item.endMinute)}`:"";
     const state=lt(statusLabel[item.status]||"activityOpen");
-    const title=titleOf(item), icon=item.sourceType==="prayer"?"☾":station?.icon||(item.sourceType==="sleep"?"◒":item.sourceType==="activity"?"◦":"·");
+    const title=titleOf(item), icon=item.sourceType==="prayer"||item.sourceType==="worship"?"☾":item.sourceType==="serverTask"?"◈":station?.icon||(item.sourceType==="sleep"?"◒":item.sourceType==="activity"?"◦":"·");
     const hasPriority=["task","activity","extendedTask","extendedSubtask"].includes(item.sourceType);
     const priorityKey=hasPriority?taskPriority(item.priority):"";
     const priority=hasPriority?priorityBadge(priorityKey,true):"";
@@ -1430,7 +1445,7 @@ document.addEventListener("click",event=>{
   if(utility==="prayers"){prayerEditing=false;dialogTitle.textContent=lt("prayers");dialogContent.innerHTML=prayerPanel();dialog.showModal();return;}
   if(utility==="prayer-settings"){prayerEditing=true;dialogTitle.textContent=lt("prayerSettings");dialogContent.innerHTML=prayerPanel();if(!dialog.open)dialog.showModal();return;}
   if(utility==="prayer-view"){prayerEditing=false;dialogTitle.textContent=lt("prayers");dialogContent.innerHTML=prayerPanel();return;}
-  if(utility==="clear-location"){++locationRequest;prayerLocation=null;prayerCity="";locationStatus="cleared";cachedPrayerKey="";dialogContent.innerHTML=prayerPanel();render();return;}
+  if(utility==="clear-location"){++locationRequest;prayerAuto=false;prayerLocation=null;prayerCity="";locationStatus="cleared";cachedPrayerKey="";dialogContent.innerHTML=prayerPanel();render();return;}
   if(utility==="manual-location"){
     const city=document.querySelector("#prayer-city")?.value.trim();
     const latitudeInput=document.querySelector("#prayer-latitude")?.value.trim();
@@ -1439,7 +1454,7 @@ document.addEventListener("click",event=>{
     if(!latitudeInput||!longitudeInput||!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180){
       const output=document.querySelector("#location-status");if(output)output.textContent=lt("manualLocationInvalid");return;
     }
-    ++locationRequest;prayerCity=city;prayerLocation={latitude,longitude,source:"manual",label:city};
+    ++locationRequest;prayerAuto=false;prayerCity=city;prayerLocation={latitude,longitude,source:"manual",label:city};
     locationStatus="manualLocationSet";cachedPrayerKey="";dialogContent.innerHTML=prayerPanel();render();return;
   }
   if(utility==="locate"){
@@ -1448,7 +1463,7 @@ document.addEventListener("click",event=>{
     if(status)status.textContent=lt(locationStatus);
     if(!navigator.geolocation){locationStatus="locationUnsupported";if(status)status.textContent=lt(locationStatus);return;}
     navigator.geolocation.getCurrentPosition(
-      position=>{if(request!==locationRequest)return;prayerLocation={latitude:position.coords.latitude,longitude:position.coords.longitude,source:"device",label:prayerCity};locationStatus="locationAvailable";cachedPrayerKey="";const output=document.querySelector("#location-status");if(output)output.textContent=lt(locationStatus);const results=document.querySelector("#prayer-results");if(results)results.innerHTML=prayerResults();render();},
+      position=>{if(request!==locationRequest)return;prayerAuto=false;prayerLocation={latitude:position.coords.latitude,longitude:position.coords.longitude,source:"device",label:prayerCity};locationStatus="locationAvailable";cachedPrayerKey="";const output=document.querySelector("#location-status");if(output)output.textContent=lt(locationStatus);const results=document.querySelector("#prayer-results");if(results)results.innerHTML=prayerResults();render();},
       error=>{if(request!==locationRequest)return;console.error("Location unavailable:",error.code,error.message);locationStatus=error.code===2?"locationUnavailable":error.code===3?"locationTimeout":"locationDenied";const output=document.querySelector("#location-status");if(output)output.textContent=lt(locationStatus);else if(document.querySelector("#prayer-results"))document.querySelector("#prayer-results").insertAdjacentHTML("beforebegin",`<p role="status">${lt(locationStatus)}</p>`);},
       {enableHighAccuracy:false,timeout:10000,maximumAge:0}
     );return;
@@ -1620,8 +1635,8 @@ document.addEventListener("pointerout",event=>{
 document.addEventListener("change",event=>{
   if(event.target.id==="language" && dialog.open){dialogTitle.textContent=lt("settingsTab");dialogContent.innerHTML=clockPanel();MihwerProgressHeatmap.animate(dialogContent,language);document.querySelector("#language")?.focus({preventScroll:true});updateScene();}
   if(event.target.id==="living-direction"){direction=event.target.value;render();dialogContent.innerHTML=clockPanel();MihwerProgressHeatmap.animate(dialogContent,language);document.querySelector("#living-direction")?.focus();updateScene();}
-  if(event.target.id==="prayer-country"){prayerCountry=event.target.value;prayerMethod=prayerCountries[prayerCountry]?.method||"";prayerRamadan="";prayerRamadanDate="";dialogContent.innerHTML=prayerPanel();render();}
-  if(event.target.id==="prayer-method"){prayerMethod=event.target.value;prayerRamadan="";prayerRamadanDate="";dialogContent.innerHTML=prayerPanel();render();}
+  if(event.target.id==="prayer-country"){prayerAuto=false;prayerCountry=event.target.value;prayerMethod=prayerCountries[prayerCountry]?.method||"";prayerRamadan="";prayerRamadanDate="";dialogContent.innerHTML=prayerPanel();render();}
+  if(event.target.id==="prayer-method"){prayerAuto=false;prayerMethod=event.target.value;prayerRamadan="";prayerRamadanDate="";dialogContent.innerHTML=prayerPanel();render();}
   if(event.target.id==="prayer-asr"){prayerAsr=event.target.value;dialogContent.innerHTML=prayerPanel();render();}
   if(event.target.id==="prayer-ramadan"){prayerRamadan=event.target.value;prayerRamadanDate=selectedDate;dialogContent.innerHTML=prayerPanel();render();}
   if(event.target.dataset.taskPriority){
