@@ -1,0 +1,82 @@
+{
+  "title": "مِحوَر — استوديو الرحلة",
+  "lang": "ar",
+  "dir": "rtl",
+  "navDesktop": [
+    {
+      "screen": "day",
+      "utility": null,
+      "text": "رحلتي"
+    },
+    {
+      "screen": "activities",
+      "utility": null,
+      "text": "المهام والعادات"
+    },
+    {
+      "screen": "paths",
+      "utility": null,
+      "text": "مساراتي"
+    },
+    {
+      "screen": "notes",
+      "utility": null,
+      "text": "ملاحظاتي"
+    },
+    {
+      "screen": "organizer",
+      "utility": null,
+      "text": "المشتريات والاشتراكات"
+    },
+    {
+      "screen": null,
+      "utility": "settings",
+      "text": "⚙ الإعدادات"
+    }
+  ],
+  "navMobile": [
+    {
+      "screen": "day",
+      "utility": null,
+      "text": "◈رحلتي"
+    },
+    {
+      "screen": "activities",
+      "utility": null,
+      "text": "✓المهام والعادات"
+    },
+    {
+      "screen": "paths",
+      "utility": null,
+      "text": "✳أهدافي"
+    },
+    {
+      "screen": "notes",
+      "utility": null,
+      "text": "✎ملاحظاتي"
+    },
+    {
+      "screen": "organizer",
+      "utility": null,
+      "text": "شراء واشتراكات"
+    },
+    {
+      "screen": null,
+      "utility": "settings",
+      "text": "⚙الإعدادات"
+    }
+  ],
+  "routeCount": null,
+  "viewChildren": 1,
+  "bodyClasses": [
+    "journey-server",
+    "journey-worldwide"
+  ],
+  "shellCss": {
+    "fontFamily": "\"SF Arabic\", \"Geeza Pro\", \"Noto Naskh Arabic\", system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "fontSize": "15px",
+    "lineHeight": "24.75px",
+    "color": "rgb(238, 244, 239)",
+    "backgroundColor": "rgba(0, 0, 0, 0)"
+  }
+}

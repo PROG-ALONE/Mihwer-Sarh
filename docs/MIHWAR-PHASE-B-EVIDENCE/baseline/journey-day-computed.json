@@ -1,0 +1,11 @@
+{
+  "tag": "SECTION",
+  "classes": "panel",
+  "display": "block",
+  "gridTemplateColumns": "none",
+  "background": "rgba(0, 0, 0, 0) linear-gradient(150deg, rgba(20, 44, 50, 0.93), rgba(16, 25, 31, 0.95)) repeat scroll 0% 0% / auto padding-box border-box",
+  "color": "rgb(244, 237, 221)",
+  "borderColor": "rgba(213, 194, 147, 0.36)",
+  "borderRadius": "19px",
+  "padding": "22px"
+}

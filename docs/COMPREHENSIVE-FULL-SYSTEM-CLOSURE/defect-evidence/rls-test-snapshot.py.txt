@@ -1,0 +1,187 @@
+import base64
+import json
+import pathlib
+import secrets
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ROOT = "http://127.0.0.1:4182"
+WORKDIR = "/Users/macbookair/.copilot/session-state/6068ab85-b90c-4863-85e0-d9cf72cb41ae/files/mihwar-isolated-supabase"
+OUT = pathlib.Path("/Users/macbookair/Downloads/sarh-site (1)/Mihwer-Sarh/docs/COMPREHENSIVE-FULL-SYSTEM-CLOSURE/defect-evidence/rls-results.json")
+
+def req(url, method="GET", body=None, headers=None):
+    headers = dict(headers or {})
+    if body is not None:
+        headers["content-type"] = "application/json"
+    r = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                               headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=15) as result:
+            return result.status, json.loads(result.read() or b"null")
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read() or b"null")
+
+status = json.loads(subprocess.run(["supabase", "status", "--workdir", WORKDIR, "-o", "json"],
+                                  capture_output=True, check=True, text=True).stdout)
+assert status["API_URL"] == "http://127.0.0.1:54331" and ":54332/" in status["DB_URL"]
+inspect = json.loads(subprocess.run(["docker", "inspect", "supabase_db_mihwer-isolated-test"],
+                                    capture_output=True, check=True, text=True).stdout)[0]
+assert inspect["Config"]["Labels"]["com.supabase.cli.project"] == "mihwer-isolated-test"
+assert any(p["HostPort"] == "54332" for p in inspect["NetworkSettings"]["Ports"]["5432/tcp"])
+accounts = []
+for index in (1, 2):
+    _, s = req(f"{ROOT}/__mihwer_test/session?user={index}")
+    encoded = s["access_token"].split(".")[1]
+    user_id = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))["sub"]
+    admin = {"apikey": status["SERVICE_ROLE_KEY"], "authorization": "Bearer " + status["SERVICE_ROLE_KEY"]}
+    code, user = req(status["API_URL"] + "/auth/v1/admin/users/" + user_id, headers=admin)
+    assert code == 200 and user["email"].startswith("mihwar-browser-") and user["email"].endswith("@example.test")
+    password = secrets.token_urlsafe(24) + "A1!"
+    code, _ = req(status["API_URL"] + "/auth/v1/admin/users/" + user_id, "PUT", {"password": password}, admin)
+    assert code == 200
+    code, session = req(status["API_URL"] + "/auth/v1/token?grant_type=password", "POST",
+                        {"email": user["email"], "password": password}, {"apikey": status["ANON_KEY"]})
+    assert code == 200
+    accounts.append({"id": user_id, "token": session["access_token"]})
+
+results = []
+def api(who, resource, method="GET", body=None, query=None):
+    token = accounts[who]["token"] if who is not None else None
+    headers = {"authorization": "Bearer " + token} if token else {}
+    url = ROOT + "/api/v1/" + resource
+    if query:
+        url += "?" + urllib.parse.urlencode(query)
+    return req(url, method, body, headers)
+
+journeys = []
+tasks = []
+for i in (0, 1):
+    code, payload = api(i, "journeys", query={"limit": 100})
+    assert code == 200
+    journey = next((x for x in payload["data"] if x["status"] == "active"), None)
+    if not journey:
+        code, payload = api(i, "journeys", "POST", {"title": "RLS test", "time_zone": "UTC", "status": "active"})
+        assert code == 201
+        journey = payload["data"][0]
+    journeys.append(journey["id"])
+    code, payload = api(i, "tasks", "POST", {"journey_id": journey["id"], "title": f"RLS disposable {i}",
+                                             "start_date": "2026-12-01"})
+    assert code == 201
+    task = payload["data"][0]
+    assert task["owner_id"] == accounts[i]["id"]
+    tasks.append(task)
+    results.append({"surface": "API", "account": "A" if i == 0 else "B", "operation": "create own", "http": code, "result": "PASS"})
+
+def record(account, operation, got, ok):
+    results.append({"surface": "API", "account": account, "operation": operation,
+                    "http": got[0], "result": "PASS" if ok else "FAIL"})
+    assert ok, operation
+
+own = api(0, "tasks", query={"id": tasks[0]["id"]})
+record("A", "read own", own, own[0] == 200 and len(own[1]["data"]) == 1)
+foreign = api(1, "tasks", query={"id": tasks[0]["id"]})
+record("B", "read A", foreign, foreign[0] == 200 and foreign[1]["data"] == [])
+update = api(0, "tasks", "PATCH", {"title": "RLS owned updated"},
+             {"id": tasks[0]["id"], "expected_version": tasks[0]["version"]})
+record("A", "update own", update, update[0] == 200 and len(update[1]["data"]) == 1)
+version = update[1]["data"][0]["version"]
+foreign_update = api(1, "tasks", "PATCH", {"title": "forbidden"},
+                     {"id": tasks[0]["id"], "expected_version": version})
+record("B", "update A", foreign_update, foreign_update[0] in (403, 404, 409))
+forge = api(1, "tasks", "POST", {"owner_id": accounts[0]["id"], "journey_id": journeys[0],
+                                 "title": "forged owner", "start_date": "2026-12-01"})
+record("B", "forge owner A", forge, forge[0] == 400 and forge[1]["error"]["code"] == "owner_fields_are_server_managed")
+forge_patch = api(0, "tasks", "PATCH", {"owner_id": accounts[1]["id"]},
+                  {"id": tasks[0]["id"], "expected_version": version})
+record("A", "transfer owner to B", forge_patch,
+       forge_patch[0] == 400 and forge_patch[1]["error"]["code"] == "owner_fields_are_server_managed")
+anonymous = api(None, "tasks", query={"id": tasks[0]["id"]})
+record("anon", "read A", anonymous, anonymous[0] == 401)
+for method, body, query in (
+    ("POST", {"journey_id": journeys[0], "title": "anon", "start_date": "2026-12-01"}, None),
+    ("PATCH", {"title": "anon"}, {"id": tasks[0]["id"], "expected_version": version}),
+    ("DELETE", None, {"id": tasks[0]["id"]}),
+):
+    response = api(None, "tasks", method, body, query)
+    record("anon", method + " task", response, response[0] == 401)
+if "--bootstrap" not in sys.argv:
+    for resource, filename, field in (
+        ("goals", "goal-results.json", "goal_title"),
+        ("habits", "habit-results.json", "habit_name"),
+    ):
+        evidence = json.loads((OUT.parent / filename).read_text())
+        code, own = api(0, resource, query={"limit": 100})
+        key = "title" if resource == "goals" else "name"
+        row = next(item for item in own["data"] if item[key] == evidence[field])
+        foreign = api(1, resource, query={"id": row["id"], "limit": 1})
+        record("B", "read A " + resource, foreign, foreign[0] == 200 and foreign[1]["data"] == [])
+for who, label, target in ((0, "A", tasks[0]), (1, "B", tasks[0])):
+    deletion = api(who, "tasks", "DELETE", query={"id": target["id"]})
+    record(label, "delete " + ("own" if who == 0 else "A") + " (unsupported method)", deletion, deletion[0] == 405)
+
+claims_a = json.dumps({"role": "authenticated", "sub": accounts[0]["id"]})
+claims_b = json.dumps({"role": "authenticated", "sub": accounts[1]["id"]})
+a, b = accounts[0]["id"], accounts[1]["id"]
+ja, jb, ta, tb = journeys[0], journeys[1], tasks[0]["id"], tasks[1]["id"]
+sql = f"""
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{claims_a}', true);
+DO $test$
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.tasks WHERE id='{ta}'; IF n<>1 THEN RAISE EXCEPTION 'A own read failed'; END IF;
+  SELECT count(*) INTO n FROM public.tasks WHERE id='{tb}'; IF n<>0 THEN RAISE EXCEPTION 'A foreign read leaked'; END IF;
+  UPDATE public.tasks SET title='RLS SQL A' WHERE id='{ta}'; GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'A own update failed'; END IF;
+  UPDATE public.tasks SET title='forbidden' WHERE id='{tb}'; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN RAISE EXCEPTION 'A foreign update allowed'; END IF;
+  DELETE FROM public.tasks WHERE id='{tb}'; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN RAISE EXCEPTION 'A foreign delete allowed'; END IF;
+  INSERT INTO public.tasks(owner_id,journey_id,title,start_date) VALUES ('{a}','{ja}','SQL disposable','2026-12-01');
+  DELETE FROM public.tasks WHERE owner_id='{a}' AND title='SQL disposable'; GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'A own delete failed'; END IF;
+  BEGIN
+    INSERT INTO public.tasks(owner_id,journey_id,title,start_date) VALUES ('{b}','{jb}','forged','2026-12-01');
+    RAISE EXCEPTION 'A foreign insert allowed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $test$;
+SELECT set_config('request.jwt.claims', '{claims_b}', true);
+DO $test$
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.tasks WHERE id='{tb}'; IF n<>1 THEN RAISE EXCEPTION 'B own read failed'; END IF;
+  SELECT count(*) INTO n FROM public.tasks WHERE id='{ta}'; IF n<>0 THEN RAISE EXCEPTION 'B foreign read leaked'; END IF;
+  UPDATE public.tasks SET title='RLS SQL B' WHERE id='{tb}'; GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'B own update failed'; END IF;
+  UPDATE public.tasks SET title='forbidden' WHERE id='{ta}'; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN RAISE EXCEPTION 'B foreign update allowed'; END IF;
+  DELETE FROM public.tasks WHERE id='{ta}'; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN RAISE EXCEPTION 'B foreign delete allowed'; END IF;
+  INSERT INTO public.tasks(owner_id,journey_id,title,start_date) VALUES ('{b}','{jb}','SQL disposable B','2026-12-01');
+  DELETE FROM public.tasks WHERE owner_id='{b}' AND title='SQL disposable B'; GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'B own delete failed'; END IF;
+  BEGIN
+    INSERT INTO public.tasks(owner_id,journey_id,title,start_date) VALUES ('{a}','{ja}','forged B','2026-12-01');
+    RAISE EXCEPTION 'B foreign insert allowed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $test$;
+RESET ROLE;
+SET LOCAL ROLE anon;
+DO $test$
+BEGIN
+  BEGIN PERFORM count(*) FROM public.tasks; RAISE EXCEPTION 'anon select allowed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN INSERT INTO public.tasks(owner_id,journey_id,title,start_date) VALUES ('{a}','{ja}','anon','2026-12-01');
+    RAISE EXCEPTION 'anon insert allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN UPDATE public.tasks SET title='anon' WHERE id='{ta}'; RAISE EXCEPTION 'anon update allowed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN DELETE FROM public.tasks WHERE id='{ta}'; RAISE EXCEPTION 'anon delete allowed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $test$;
+ROLLBACK;
+"""
+run = subprocess.run(["docker", "exec", "-i", "supabase_db_mihwer-isolated-test", "psql", "-X",
+                      "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q"],
+                     input=sql, text=True, capture_output=True)
+results.append({"surface": "PostgreSQL", "role": "authenticated A/B, anon",
+                "operations": "A/B own CRUD; both cross-account read/update/delete and forged insert; anon CRUD",
+                "result": "PASS" if run.returncode == 0 else "FAIL", "error": run.stderr.strip()})
+OUT.write_text(json.dumps(results, indent=2) + "\n")
+print(json.dumps(results, ensure_ascii=False))
+assert run.returncode == 0

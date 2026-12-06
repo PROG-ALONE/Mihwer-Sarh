@@ -1,0 +1,481 @@
+{
+  "actions": [
+    {
+      "key": "fajr",
+      "part": "before",
+      "row": {
+        "prayer_key": "fajr",
+        "local_date": "2026-12-01",
+        "fard_units": 2,
+        "target_fard": 2,
+        "before_units": 2,
+        "target_before": 2,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "fajr",
+      "part": "fard",
+      "row": {
+        "prayer_key": "fajr",
+        "local_date": "2026-12-01",
+        "fard_units": 2,
+        "target_fard": 2,
+        "before_units": 2,
+        "target_before": 2,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "dhuhr",
+      "part": "before",
+      "row": {
+        "prayer_key": "dhuhr",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 4,
+        "target_before": 4,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "dhuhr",
+      "part": "fard",
+      "row": {
+        "prayer_key": "dhuhr",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 4,
+        "target_before": 4,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "dhuhr",
+      "part": "after",
+      "row": {
+        "prayer_key": "dhuhr",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 4,
+        "target_before": 4,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "asr",
+      "part": "fard",
+      "row": {
+        "prayer_key": "asr",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "maghrib",
+      "part": "fard",
+      "row": {
+        "prayer_key": "maghrib",
+        "local_date": "2026-12-01",
+        "fard_units": 3,
+        "target_fard": 3,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "maghrib",
+      "part": "after",
+      "row": {
+        "prayer_key": "maghrib",
+        "local_date": "2026-12-01",
+        "fard_units": 3,
+        "target_fard": 3,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "isha",
+      "part": "fard",
+      "row": {
+        "prayer_key": "isha",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "isha",
+      "part": "after",
+      "row": {
+        "prayer_key": "isha",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "adhkar_morning",
+      "part": "adhkar",
+      "row": {
+        "prayer_key": "adhkar_morning",
+        "local_date": "2026-12-01",
+        "fard_units": 1,
+        "target_fard": 1,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "adhkar_evening",
+      "part": "adhkar",
+      "row": {
+        "prayer_key": "adhkar_evening",
+        "local_date": "2026-12-01",
+        "fard_units": 1,
+        "target_fard": 1,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "result": "PASS"
+    }
+  ],
+  "location_click": "PASS",
+  "after_reload": [
+    {
+      "key": "fajr",
+      "part": "before",
+      "row": {
+        "prayer_key": "fajr",
+        "local_date": "2026-12-01",
+        "fard_units": 2,
+        "target_fard": 2,
+        "before_units": 2,
+        "target_before": 2,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "fajr",
+      "part": "fard",
+      "row": {
+        "prayer_key": "fajr",
+        "local_date": "2026-12-01",
+        "fard_units": 2,
+        "target_fard": 2,
+        "before_units": 2,
+        "target_before": 2,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "dhuhr",
+      "part": "before",
+      "row": {
+        "prayer_key": "dhuhr",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 4,
+        "target_before": 4,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "dhuhr",
+      "part": "fard",
+      "row": {
+        "prayer_key": "dhuhr",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 4,
+        "target_before": 4,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "dhuhr",
+      "part": "after",
+      "row": {
+        "prayer_key": "dhuhr",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 4,
+        "target_before": 4,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "asr",
+      "part": "fard",
+      "row": {
+        "prayer_key": "asr",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "maghrib",
+      "part": "fard",
+      "row": {
+        "prayer_key": "maghrib",
+        "local_date": "2026-12-01",
+        "fard_units": 3,
+        "target_fard": 3,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "maghrib",
+      "part": "after",
+      "row": {
+        "prayer_key": "maghrib",
+        "local_date": "2026-12-01",
+        "fard_units": 3,
+        "target_fard": 3,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "isha",
+      "part": "fard",
+      "row": {
+        "prayer_key": "isha",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "isha",
+      "part": "after",
+      "row": {
+        "prayer_key": "isha",
+        "local_date": "2026-12-01",
+        "fard_units": 4,
+        "target_fard": 4,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 2,
+        "target_after": 2
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "adhkar_morning",
+      "part": "adhkar",
+      "row": {
+        "prayer_key": "adhkar_morning",
+        "local_date": "2026-12-01",
+        "fard_units": 1,
+        "target_fard": 1,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "pressed": "true"
+    },
+    {
+      "key": "adhkar_evening",
+      "part": "adhkar",
+      "row": {
+        "prayer_key": "adhkar_evening",
+        "local_date": "2026-12-01",
+        "fard_units": 1,
+        "target_fard": 1,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "pressed": "true"
+    }
+  ],
+  "voluntary": [
+    {
+      "key": "duha",
+      "units": 2,
+      "row": {
+        "prayer_key": "duha",
+        "local_date": "2026-12-01",
+        "fard_units": 2,
+        "target_fard": 2,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "witr",
+      "units": 3,
+      "row": {
+        "prayer_key": "witr",
+        "local_date": "2026-12-01",
+        "fard_units": 3,
+        "target_fard": 3,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "result": "PASS"
+    },
+    {
+      "key": "qiyam",
+      "units": 2,
+      "row": {
+        "prayer_key": "qiyam",
+        "local_date": "2026-12-01",
+        "fard_units": 2,
+        "target_fard": 2,
+        "before_units": 0,
+        "target_before": 0,
+        "after_units": 0,
+        "target_after": 0
+      },
+      "result": "PASS"
+    }
+  ],
+  "modified_evening": {
+    "prayer_key": "adhkar_evening",
+    "local_date": "2026-12-01",
+    "fard_units": 0,
+    "target_fard": 1,
+    "before_units": 0,
+    "target_before": 0,
+    "after_units": 0,
+    "target_after": 0
+  },
+  "modified_after_reload": {
+    "row": {
+      "prayer_key": "adhkar_evening",
+      "local_date": "2026-12-01",
+      "fard_units": 0,
+      "target_fard": 1,
+      "before_units": 0,
+      "target_before": 0,
+      "after_units": 0,
+      "target_after": 0
+    },
+    "pressed": "false",
+    "voluntary": [
+      {
+        "key": "duha",
+        "row": {
+          "prayer_key": "duha",
+          "local_date": "2026-12-01",
+          "fard_units": 2,
+          "target_fard": 2,
+          "before_units": 0,
+          "target_before": 0,
+          "after_units": 0,
+          "target_after": 0
+        },
+        "ui": "2"
+      },
+      {
+        "key": "witr",
+        "row": {
+          "prayer_key": "witr",
+          "local_date": "2026-12-01",
+          "fard_units": 3,
+          "target_fard": 3,
+          "before_units": 0,
+          "target_before": 0,
+          "after_units": 0,
+          "target_after": 0
+        },
+        "ui": "3"
+      },
+      {
+        "key": "qiyam",
+        "row": {
+          "prayer_key": "qiyam",
+          "local_date": "2026-12-01",
+          "fard_units": 2,
+          "target_fard": 2,
+          "before_units": 0,
+          "target_before": 0,
+          "after_units": 0,
+          "target_after": 0
+        },
+        "ui": "2"
+      }
+    ]
+  }
+}

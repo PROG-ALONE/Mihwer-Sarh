@@ -1,0 +1,89 @@
+import base64
+import json
+import pathlib
+import secrets
+import subprocess
+import urllib.error
+import urllib.request
+from playwright.sync_api import sync_playwright
+
+ROOT = "http://127.0.0.1:4182"
+WORKDIR = "/Users/macbookair/.copilot/session-state/6068ab85-b90c-4863-85e0-d9cf72cb41ae/files/mihwar-isolated-supabase"
+OUT = pathlib.Path("/Users/macbookair/Downloads/sarh-site (1)/Mihwer-Sarh/docs/COMPREHENSIVE-FULL-SYSTEM-CLOSURE/defect-evidence/auth-results.json")
+
+def request(url, method="GET", body=None, headers=None):
+    headers = dict(headers or {})
+    if body is not None:
+        headers["content-type"] = "application/json"
+    r = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=15) as result:
+            return result.status, json.loads(result.read() or b"null")
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read() or b"null")
+
+status = json.loads(subprocess.run(["supabase", "status", "--workdir", WORKDIR, "-o", "json"],
+                                  capture_output=True, check=True, text=True).stdout)
+assert status["API_URL"] == "http://127.0.0.1:54331" and ":54332/" in status["DB_URL"]
+_, session = request(ROOT + "/__mihwer_test/session?user=1")
+payload = session["access_token"].split(".")[1]
+user_id = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["sub"]
+admin = {"apikey": status["SERVICE_ROLE_KEY"], "authorization": "Bearer " + status["SERVICE_ROLE_KEY"]}
+code, user = request(status["API_URL"] + "/auth/v1/admin/users/" + user_id, headers=admin)
+assert code == 200 and user["email"].startswith("mihwar-browser-") and user["email"].endswith("@example.test")
+password = secrets.token_urlsafe(24) + "A1!"
+code, _ = request(status["API_URL"] + "/auth/v1/admin/users/" + user_id, "PUT", {"password": password}, admin)
+assert code == 200
+events, login_responses = [], []
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless=True)
+    page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+    page.set_default_timeout(15000)
+    def response(res):
+        url = res.url
+        if "/auth/v1/" in url or "/api/v1/" in url:
+            path = urllib.parse.urlsplit(url)
+            events.append({"path": path.path, "status": res.status})
+            if "/auth/v1/token" in path.path and "grant_type=password" in path.query and res.status == 200:
+                login_responses.append(res.json())
+    page.on("response", response)
+    page.goto(ROOT, wait_until="domcontentloaded")
+    def login():
+        page.locator("[data-auth-action=show-signin]").click()
+        page.locator("[data-auth-form=signin] [name=email]").fill(user["email"])
+        page.locator("[data-auth-form=signin] [name=password]").fill(password)
+        page.locator("[data-auth-form=signin] button[type=submit]").click()
+        page.locator("[data-auth-action=signout]").wait_for(timeout=20000)
+        page.wait_for_timeout(2500)
+    login()
+    initial = login_responses[-1]
+    token = initial["access_token"]
+    token_payload = token.split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(token_payload + "=" * (-len(token_payload) % 4)))
+    page.reload(wait_until="domcontentloaded")
+    page.locator("[data-auth-action=signout]").wait_for(timeout=20000)
+    page.locator("[data-auth-action=signout]").click()
+    page.locator("[data-auth-action=show-signin]").wait_for(timeout=20000)
+    old_auth = request(status["API_URL"] + "/auth/v1/user", headers={
+        "apikey": status["ANON_KEY"], "authorization": "Bearer " + token})[0]
+    old_api = request(ROOT + "/api/v1/tasks", headers={"authorization": "Bearer " + token})[0]
+    refresh = request(status["API_URL"] + "/auth/v1/token?grant_type=refresh_token", "POST",
+                      {"refresh_token": initial["refresh_token"]}, {"apikey": status["ANON_KEY"]})[0]
+    page.reload(wait_until="domcontentloaded")
+    page.locator("[data-auth-action=show-signin]").wait_for(timeout=20000)
+    login()
+    body = page.locator("body").inner_text()
+    expiry_message = "انتهت الجلسة" in body or "session expired" in body.lower()
+    result = {
+        "login_form": "PASS", "session_survives_reload": "PASS",
+        "logout_ui_and_reload": "PASS", "old_token_auth_http": old_auth,
+        "old_token_api_http": old_api, "old_refresh_http": refresh,
+        "relogin_expiry_message": expiry_message,
+        "natural_expiration": "NOT_TESTED",
+        "token_ttl_seconds": claims["exp"] - claims["iat"],
+        "events": events,
+    }
+    OUT.write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps(result))
+    browser.close()
+assert old_auth in (401, 403) and old_api == 401 and refresh >= 400

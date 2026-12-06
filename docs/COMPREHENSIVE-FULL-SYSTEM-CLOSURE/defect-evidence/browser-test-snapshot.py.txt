@@ -1,0 +1,386 @@
+import base64
+import json
+import pathlib
+import secrets
+import subprocess
+import sys
+import urllib.request
+from playwright.sync_api import sync_playwright
+
+ROOT = "http://127.0.0.1:4182"
+WORKDIR = "/Users/macbookair/.copilot/session-state/6068ab85-b90c-4863-85e0-d9cf72cb41ae/files/mihwar-isolated-supabase"
+OUT = pathlib.Path("/Users/macbookair/Downloads/sarh-site (1)/Mihwer-Sarh/docs/COMPREHENSIVE-FULL-SYSTEM-CLOSURE/defect-evidence")
+OUT.mkdir(exist_ok=True)
+
+def request(url, method="GET", body=None, headers=None):
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                 headers=headers or {}, method=method)
+    with urllib.request.urlopen(req) as response:
+        return json.load(response)
+
+status = json.loads(subprocess.run(["supabase", "status", "--workdir", WORKDIR, "-o", "json"],
+                                  capture_output=True, check=True, text=True).stdout)
+assert status["API_URL"] == "http://127.0.0.1:54331"
+assert ":54332/" in status["DB_URL"]
+accounts = []
+for index in (1, 2):
+    session = request(f"{ROOT}/__mihwer_test/session?user={index}")
+    token = session["access_token"]
+    payload = token.split(".")[1]
+    user_id = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["sub"]
+    user = request(status["API_URL"] + "/auth/v1/admin/users/" + user_id, headers={
+        "apikey": status["SERVICE_ROLE_KEY"], "authorization": "Bearer " + status["SERVICE_ROLE_KEY"]})
+    assert user["email"].startswith("mihwar-browser-") and user["email"].endswith("@example.test")
+    password = secrets.token_urlsafe(24) + "A1!"
+    request(status["API_URL"] + "/auth/v1/admin/users/" + user["id"], "PUT",
+            {"password": password}, {"apikey": status["SERVICE_ROLE_KEY"],
+            "authorization": "Bearer " + status["SERVICE_ROLE_KEY"], "content-type": "application/json"})
+    accounts.append({"email": user["email"], "password": password, "id": user["id"]})
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless=True)
+    viewport = {"width": 1440, "height": 900} if sys.argv[1] in ("habits", "worship") else {"width": 390, "height": 844}
+    page = browser.new_page(viewport=viewport, device_scale_factor=1)
+    if sys.argv[1] in ("worship", "journey_postfix"):
+        page.context.grant_permissions(["geolocation"], origin=ROOT)
+        page.context.set_geolocation({"latitude": 24.7136, "longitude": 46.6753})
+    page.set_default_timeout(12000)
+    page.goto(ROOT, wait_until="domcontentloaded")
+    page.locator("[data-auth-action=show-signin]").click()
+    account_index = 1 if sys.argv[1] == "isolation" else 0
+    page.locator("[data-auth-form=signin] [name=email]").fill(accounts[account_index]["email"])
+    page.locator("[data-auth-form=signin] [name=password]").fill(accounts[account_index]["password"])
+    page.locator("[data-auth-form=signin] button[type=submit]").click()
+    page.locator("[data-auth-action=signout]").wait_for(timeout=20000)
+    print("login completed", flush=True)
+    page.wait_for_timeout(3000)
+    if page.locator("[data-backend-journey-form]").count():
+        page.locator("[data-backend-journey-form] [name=title]").fill("Isolated visual test")
+        page.locator("[data-backend-journey-form] button[type=submit]").click()
+    page.wait_for_timeout(4000)
+    if sys.argv[1] == "candidate":
+        page.add_style_tag(content="""
+        body.journey-day[data-mihwar-auth="authenticated"] .mihwar-auth-root {
+          position: fixed; z-index: 45; top: 72px; left: 16px; right: 16px;
+          width: auto; max-width: 1080px; margin: 0 auto; min-height: 0;
+        }
+        body.journey-day[data-mihwar-auth="authenticated"] .mihwar-auth-bar {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        body.journey-day[data-mihwar-auth="authenticated"] .mihwar-auth-bar > span {
+          min-width: 0; overflow-wrap: anywhere;
+        }
+        body.journey-day[data-mihwar-auth="authenticated"] .day-hero > .journey-viewport,
+        body.journey-day[data-mihwar-auth="authenticated"] .journey-viewport > .journey-world,
+        body.journey-day[data-mihwar-auth="authenticated"] .journey-viewport > .journey-photo {
+          inset-block-start: var(--test-route-start, 270px) !important;
+        }
+        body.journey-day[data-mihwar-auth="authenticated"] .journey-celestial-time {
+          top: calc(var(--test-account-end, 220px) + 6px);
+        }
+        """)
+        page.evaluate("""() => {
+          const target=document.querySelector('.mihwar-auth-root');
+          const update=()=>{let end=target.getBoundingClientRect().bottom;
+            document.documentElement.style.setProperty('--test-account-end',`${end}px`);
+            document.documentElement.style.setProperty('--test-route-start',`${end+48}px`)};
+          new ResizeObserver(update).observe(target);update();
+        }""")
+        page.wait_for_timeout(2000)
+    if sys.argv[1] == "isolation":
+        goal = json.loads((OUT / "goal-results.json").read_text())["goal_title"]
+        habit = json.loads((OUT / "habit-results.json").read_text())["habit_name"]
+        page.locator('[data-screen=paths]:visible').click()
+        page.locator('[data-module-tab=goals]').click()
+        page.wait_for_timeout(2000)
+        goal_text = page.locator('#view').inner_text()
+        page.locator('[data-screen=activities]:visible').first.click()
+        page.wait_for_timeout(2000)
+        habit_text = page.locator('#view').inner_text()
+        result = {"B_goal_A_visible":goal in goal_text,"B_habit_A_visible":habit in habit_text}
+        (OUT / "ui-isolation.json").write_text(json.dumps(result, indent=2))
+        print(json.dumps(result), flush=True)
+        assert not result["B_goal_A_visible"] and not result["B_habit_A_visible"]
+        browser.close()
+        sys.exit(0)
+    if sys.argv[1] == "journey_postfix":
+        import time
+        if page.locator('[data-worship-consent]').count():
+            page.locator('[data-worship-consent]').click()
+        page.locator('[data-worship-locate]').click()
+        prayer = page.locator('[data-worship-part="fajr:fard"]')
+        prayer.wait_for(timeout=20000)
+        query = f"""SELECT fard_units FROM public.prayer_records WHERE owner_id='{accounts[0]['id']}'::uuid
+                    AND prayer_key='fajr' ORDER BY local_date DESC LIMIT 1;"""
+        def db_units():
+            return subprocess.run(["docker", "exec", "supabase_db_mihwer-isolated-test", "psql", "-X", "-U", "postgres",
+                                   "-d", "postgres", "-At", "-c", query], capture_output=True, text=True, check=True).stdout.strip()
+        values = []
+        for expected in ("0", "2"):
+            pressed = prayer.get_attribute("aria-pressed") == "true"
+            if pressed != (expected == "0"):
+                prayer.click()
+            prayer.click()
+            for _ in range(25):
+                value = db_units()
+                if value == expected:
+                    break
+                time.sleep(.2)
+            assert value == expected
+            page.reload(wait_until="domcontentloaded")
+            prayer = page.locator('[data-worship-part="fajr:fard"]')
+            prayer.wait_for(timeout=20000)
+            assert db_units() == expected
+            assert prayer.get_attribute("aria-pressed") == ("true" if expected == "2" else "false")
+            values.append(value)
+        page.locator('[data-screen=paths]:visible').click()
+        page.locator('[data-module-tab=goals]').wait_for(timeout=15000)
+        page.locator('[data-screen=day]:visible').last.click()
+        page.locator('[data-worship-part="fajr:fard"]').wait_for(timeout=20000)
+        page.locator('[data-auth-action=signout]').click()
+        page.locator('[data-auth-action=show-signin]').wait_for(timeout=20000)
+        (OUT / "journey-postfix.json").write_text(json.dumps({
+            "fajr_database_after_each_click_and_reload": values,
+            "navigation_paths_and_back": "PASS",
+            "visible_signout_click": "PASS"
+        }, indent=2))
+        browser.close()
+        sys.exit(0)
+    if sys.argv[1] == "inspect":
+        print(json.dumps(page.locator("button").evaluate_all("""xs => xs.filter(x => {
+          const r=x.getBoundingClientRect();return r.width && r.height;
+        }).map(x=>({text:(x.innerText||'').trim().slice(0,90),part:x.dataset.worshipPart,
+          adhkar:x.dataset.worshipAdhkar,aria:x.getAttribute('aria-label')}))"""), ensure_ascii=False))
+    if sys.argv[1] == "visual":
+        rows = []
+        for language in ("ar", "en"):
+            for theme in ("dark", "light"):
+                page.locator('[data-utility=settings]:visible').first.click()
+                page.locator('#language').select_option(language)
+                page.locator('#theme').select_option(theme)
+                page.locator('#dialog-close').click()
+                for name, width, height in (("phone",390,844),("tablet",768,1024),("desktop",1440,900)):
+                    page.set_viewport_size({"width":width,"height":height})
+                    page.wait_for_timeout(1600)
+                    result = page.evaluate("""() => {
+                      const r = s => { const b=document.querySelector(s).getBoundingClientRect();
+                        return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,width:b.width,height:b.height}; };
+                      const top=r('.topbar'),account=r('.mihwar-auth-bar'),button=r('[data-auth-action=signout]'),
+                        journey=r('.journey-viewport'), notice=r('.journey-celestial-time');
+                      const hit=document.elementFromPoint(button.x+button.width/2,button.y+button.height/2);
+                      return {innerWidth,innerHeight,clientWidth:document.documentElement.clientWidth,
+                        scrollWidth:document.documentElement.scrollWidth,scale:visualViewport.scale,
+                        lang:document.documentElement.lang,dir:document.documentElement.dir,
+                        theme:document.body.dataset.theme, top,account,button,journey,notice,
+                        headerOverlap:account.y<top.bottom && account.bottom>top.y,
+                        journeyOverlap:account.bottom>journey.y,noticeOverlap:account.bottom>notice.y,
+                        buttonClickableAtCenter:!!hit?.closest('[data-auth-action=signout]')};
+                    }""")
+                    filename = f"fixed-{language}-{theme}-{name}.png"
+                    page.screenshot(path=str(OUT / filename), timeout=15000)
+                    rows.append({"requested":[width,height],"screenshot":filename,"metrics":result})
+        (OUT / "visual-fixed.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+        print(json.dumps(rows,ensure_ascii=False),flush=True)
+        browser.close()
+        sys.exit(0)
+    if sys.argv[1] == "goals":
+        page.locator('[data-screen=paths]:visible').click()
+        page.wait_for_timeout(3000)
+        page.locator('[data-module-tab=goals]').click()
+        page.locator('[data-module-new=goals]').click()
+        goal_title = "Final closure " + secrets.token_hex(4)
+        page.locator('[data-module-form=goals] [name=title]').fill(goal_title)
+        page.locator('[data-module-form=goals] button[type=submit]').click()
+        page.wait_for_timeout(2000)
+        print("goal_text", page.locator('#view').inner_text()[:2500], flush=True)
+        page.locator('[data-module-tab=goal-task-links]').click()
+        page.locator('[data-module-new=goal-task-links]').click()
+        page.locator('[data-module-form=goal-task-links] [name=goal_id]').select_option(label=goal_title)
+        query = f"""SELECT id FROM public.tasks WHERE owner_id='{accounts[0]['id']}'::uuid
+                    AND status='active' AND title='RLS owned updated' ORDER BY created_at DESC LIMIT 1;"""
+        task = subprocess.run(["docker", "exec", "supabase_db_mihwer-isolated-test", "psql", "-X", "-U", "postgres",
+                               "-d", "postgres", "-At", "-c", query], capture_output=True, text=True, check=True).stdout.strip()
+        assert task
+        page.locator('[data-module-form=goal-task-links] [name=task_id]').select_option(task)
+        page.locator('[data-module-form=goal-task-links] button[type=submit]').click()
+        page.wait_for_timeout(2000)
+        page.locator('[data-module-tab=goals]').click()
+        page.wait_for_timeout(2000)
+        linked_text = page.locator('#view').inner_text()
+        assert "0/1" in linked_text.split(goal_title, 1)[1].split("أرشفة", 1)[0]
+        print("linked_goal", linked_text[:2500], flush=True)
+        page.locator('[data-screen=activities]:visible').first.click()
+        page.wait_for_timeout(2000)
+        toggle = page.locator(f'[data-task-toggle="{task}"]:visible').last
+        toggle.click(timeout=12000)
+        page.wait_for_timeout(2000)
+        page.locator('[data-screen=paths]:visible').click()
+        page.locator('[data-module-tab=goals]').click()
+        page.wait_for_timeout(2000)
+        goal_text = page.locator('#view').inner_text()
+        assert "1/1" in goal_text.split(goal_title, 1)[1].split("أرشفة", 1)[0]
+        print("completed_goal", goal_text[:2500], flush=True)
+        page.reload(wait_until="domcontentloaded")
+        page.locator('[data-auth-action=signout]').wait_for(timeout=20000)
+        page.locator('[data-module-tab=goals]').click(timeout=15000)
+        page.wait_for_timeout(2000)
+        reloaded = page.locator('#view').inner_text()
+        assert "1/1" in reloaded.split(goal_title, 1)[1].split("أرشفة", 1)[0]
+        print("reloaded_goal", reloaded[:2500], flush=True)
+        query = f"""SELECT json_build_object('goal_count',count(*),'completed',count(*) FILTER (WHERE t.status='completed'))
+          FROM public.goals g JOIN public.goal_task_links l ON l.owner_id=g.owner_id AND l.goal_id=g.id
+          JOIN public.tasks t ON t.owner_id=l.owner_id AND t.id=l.task_id
+          WHERE g.owner_id='{accounts[0]['id']}'::uuid AND g.title='{goal_title}' AND t.id='{task}'::uuid;"""
+        check = subprocess.run(["docker", "exec", "supabase_db_mihwer-isolated-test", "psql", "-X", "-U", "postgres",
+                                "-d", "postgres", "-At", "-c", query], capture_output=True, text=True, check=True).stdout.strip()
+        print("postgres_goal", check, flush=True)
+        assert json.loads(check) == {"goal_count": 1, "completed": 1}
+        (OUT / "goal-results.json").write_text(json.dumps({"goal_title": goal_title, "initial": "0/1",
+            "completed_ui": goal_text, "reloaded_ui": reloaded, "postgres": json.loads(check)}, ensure_ascii=False, indent=2))
+        browser.close()
+        sys.exit(0)
+    if sys.argv[1] == "habits":
+        page.locator('[data-screen=activities]:visible').click()
+        page.wait_for_timeout(2000)
+        page.locator('details.activity-extra > summary').last.click()
+        page.locator('[data-module-tab=habits]').click()
+        page.locator('[data-module-new=habits]').click()
+        habit_name = "Closure habit " + secrets.token_hex(4)
+        page.locator('[data-module-form=habits] [name=name]').fill(habit_name)
+        page.locator('[data-module-form=habits] button[type=submit]').click()
+        page.get_by_text(habit_name, exact=True).first.wait_for(state="attached", timeout=15000)
+        if page.locator('details.activity-extra').last.get_attribute("open") is None:
+            page.locator('details.activity-extra > summary').last.click()
+        page.locator('[data-module-tab=habit-records]').click()
+        page.locator('[data-module-new=habit-records]').click()
+        page.locator('[data-module-form=habit-records] [name=habit_id]').select_option(label=habit_name)
+        page.locator('[data-module-form=habit-records] [name=amount]').fill("1")
+        page.locator('[data-module-form=habit-records] button[type=submit]').click()
+        page.wait_for_timeout(2500)
+        page.reload(wait_until="domcontentloaded")
+        page.locator('[data-auth-action=signout]').wait_for(timeout=20000)
+        page.wait_for_timeout(2500)
+        text = page.locator('#view').inner_text()
+        print("habit_reload", text[:4000], flush=True)
+        article = page.locator('article.selected-habit').filter(has_text=habit_name)
+        assert "مكتملة" in article.inner_text()
+        article.locator('[data-habit-status=partial]').click()
+        page.wait_for_timeout(2000)
+        page.reload(wait_until="domcontentloaded")
+        page.locator('[data-auth-action=signout]').wait_for(timeout=20000)
+        page.wait_for_timeout(2500)
+        updated_text = page.locator('article.selected-habit').filter(has_text=habit_name).inner_text()
+        assert "جزئية" in updated_text
+        page.locator('label[for=tracker-habits]').click()
+        page.wait_for_timeout(1000)
+        tracker = page.locator('.tracker-pane-habits').inner_text()
+        print("habit_partial_reload", updated_text, "tracker", tracker, flush=True)
+        query = f"""SELECT json_build_object('habit_count',count(*),'completed',count(*) FILTER (WHERE r.status='completed'),
+          'partial',count(*) FILTER (WHERE r.status='partial'),'amount',max(r.amount),'day',max(r.local_date))
+          FROM public.habits h JOIN public.habit_records r ON h.owner_id=r.owner_id AND h.id=r.habit_id
+          WHERE h.owner_id='{accounts[0]['id']}'::uuid AND h.name='{habit_name}';"""
+        check = subprocess.run(["docker", "exec", "supabase_db_mihwer-isolated-test", "psql", "-X", "-U", "postgres",
+                                "-d", "postgres", "-At", "-c", query], capture_output=True, text=True, check=True).stdout.strip()
+        print("postgres_habit", check, flush=True)
+        assert json.loads(check)["partial"] == 1
+        (OUT / "habit-results.json").write_text(json.dumps({"habit_name": habit_name, "completed_reload_ui": text,
+            "partial_reload_ui": updated_text, "tracker_ui": tracker, "postgres": json.loads(check)}, ensure_ascii=False, indent=2))
+        browser.close()
+        sys.exit(0)
+    if sys.argv[1] == "worship":
+        from playwright.sync_api import TimeoutError as PlaywrightTimeout
+        import time
+        outcome = {"actions": []}
+        def db_record(key):
+            query = f"""SELECT row_to_json(p) FROM (SELECT prayer_key,local_date,fard_units,target_fard,
+              before_units,target_before,after_units,target_after FROM public.prayer_records
+              WHERE owner_id='{accounts[0]['id']}'::uuid AND prayer_key='{key}' ORDER BY local_date DESC LIMIT 1) p;"""
+            result = subprocess.run(["docker", "exec", "supabase_db_mihwer-isolated-test", "psql", "-X", "-U", "postgres",
+                                     "-d", "postgres", "-At", "-c", query], capture_output=True, text=True, check=True).stdout.strip()
+            return json.loads(result) if result else None
+        try:
+            if page.locator('[data-worship-consent]').count():
+                page.locator('[data-worship-consent]').click(timeout=10000)
+                outcome["consent_click"] = "PASS"
+                page.wait_for_timeout(2000)
+            page.locator('[data-worship-locate]').click(timeout=10000)
+            outcome["location_click"] = "PASS"
+            page.locator('[data-worship-part="fajr:fard"]').wait_for(timeout=20000)
+            for key, part in (("fajr","before"),("fajr","fard"),("dhuhr","before"),("dhuhr","fard"),
+                              ("dhuhr","after"),("asr","fard"),("maghrib","fard"),("maghrib","after"),
+                              ("isha","fard"),("isha","after"),("adhkar_morning","adhkar"),("adhkar_evening","adhkar")):
+                selector = f'[data-worship-adhkar="{key}"]' if part == "adhkar" else f'[data-worship-part="{key}:{part}"]'
+                button = page.locator(selector)
+                button.wait_for(timeout=10000)
+                if button.get_attribute("aria-pressed") != "true":
+                    button.click(timeout=10000)
+                field = "fard" if part == "adhkar" else part
+                row = None
+                for _ in range(25):
+                    row = db_record(key)
+                    if row and row[field + "_units"] == row["target_" + field] and row["target_" + field] > 0:
+                        break
+                    time.sleep(.2)
+                ok = bool(row and row[field + "_units"] == row["target_" + field] and row["target_" + field] > 0)
+                outcome["actions"].append({"key": key, "part": part, "row": row, "result": "PASS" if ok else "FAIL"})
+                if not ok:
+                    break
+            page.reload(wait_until="domcontentloaded")
+            page.locator('[data-auth-action=signout]').wait_for(timeout=20000)
+            page.locator('[data-worship-part="fajr:fard"]').wait_for(timeout=20000)
+            outcome["after_reload"] = []
+            for x in outcome["actions"]:
+                selector = f'[data-worship-adhkar="{x["key"]}"]' if x["part"] == "adhkar" else f'[data-worship-part="{x["key"]}:{x["part"]}"]'
+                outcome["after_reload"].append({"key": x["key"], "part": x["part"], "row": db_record(x["key"]),
+                                                "pressed": page.locator(selector).get_attribute("aria-pressed")})
+            outcome["voluntary"] = []
+            for key, units in (("duha", 2), ("witr", 3), ("qiyam", 2)):
+                page.locator(f'[data-worship-units="{key}"]').select_option(str(units), timeout=10000)
+                row = None
+                for _ in range(25):
+                    row = db_record(key)
+                    if row and row["fard_units"] == units:
+                        break
+                    time.sleep(.2)
+                outcome["voluntary"].append({"key":key, "units":units, "row":row,
+                                              "result":"PASS" if row and row["fard_units"] == units else "FAIL"})
+            page.locator('[data-worship-adhkar="adhkar_evening"]').click(timeout=10000)
+            for _ in range(25):
+                row = db_record("adhkar_evening")
+                if row and row["fard_units"] == 0:
+                    break
+                time.sleep(.2)
+            outcome["modified_evening"] = row
+            page.reload(wait_until="domcontentloaded")
+            page.locator('[data-worship-adhkar="adhkar_evening"]').wait_for(timeout=20000)
+            outcome["modified_after_reload"] = {"row": db_record("adhkar_evening"),
+                "pressed":page.locator('[data-worship-adhkar="adhkar_evening"]').get_attribute("aria-pressed"),
+                "voluntary":[{"key":key,"row":db_record(key),"ui":page.locator(f'[data-worship-units="{key}"]').input_value()}
+                             for key in ("duha","witr","qiyam")]}
+        except PlaywrightTimeout as error:
+            outcome["interaction"] = "BLOCKED"
+            outcome["detail"] = str(error)[-2000:]
+        (OUT / "worship-interaction.json").write_text(json.dumps(outcome, ensure_ascii=False, indent=2))
+        print(json.dumps(outcome, ensure_ascii=False), flush=True)
+        browser.close()
+        sys.exit(0)
+    result = page.evaluate("""() => {
+      const box = s => { const r = document.querySelector(s).getBoundingClientRect();
+        return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}; };
+      return {viewport:[innerWidth,innerHeight],clientWidth:document.documentElement.clientWidth,
+        scrollWidth:document.documentElement.scrollWidth,
+        root:box('.mihwar-auth-root'),bar:box('.mihwar-auth-bar'),
+        topbar:box('.topbar'),email:box('.mihwar-auth-bar span'),
+        signout:box('[data-auth-action=signout]'),
+        view:box('#view'), main:box('main'), journey:box('.journey-viewport'),
+        hero:box('.day-hero'), experience:box('.day-experience'),
+        ancestors:(()=>{let e=document.querySelector('.day-experience'),r=[];while(e&&e.id!=='view'){r.push({tag:e.tagName,cls:e.className, height:e.getBoundingClientRect().height,position:getComputedStyle(e).position});e=e.parentElement}return r})(),
+        journeyHTML:document.querySelector('.journey-viewport').outerHTML.slice(0,200),
+        heroHTML:document.querySelector('.day-hero').outerHTML.slice(0,200),
+        at90:document.elementFromPoint(200, 90)?.outerHTML.slice(0,200),
+        rootPosition:getComputedStyle(document.querySelector('.mihwar-auth-root')).position};
+    }""")
+    print("measured", json.dumps(result), flush=True)
+    page.screenshot(path=str(OUT / (sys.argv[1] + "-phone.png")), timeout=15000)
+    print(json.dumps(result))
+    browser.close()

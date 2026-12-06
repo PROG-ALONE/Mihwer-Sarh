@@ -1,0 +1,21 @@
+Isolated container: supabase_db_mihwer-isolated-test
+Verified project label: mihwer-isolated-test
+
+Read-only query:
+SELECT 'browser_users=' || count(*) FROM auth.users
+WHERE email LIKE 'mihwar-browser-%@example.test';
+SELECT 'orphans=' || count(*) FROM public.mihwer_users p
+LEFT JOIN auth.users u ON u.id=p.id WHERE u.id IS NULL;
+
+Before creating this round's harness:
+browser_users=0
+orphans=110
+
+Before stopping this round's harness:
+browser_users=2
+orphans=110
+
+After graceful shutdown of this round's harness (exit code 0):
+browser_users=0
+orphans=110
+acceptance harness port closed

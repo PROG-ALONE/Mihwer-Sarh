@@ -1,0 +1,518 @@
+[
+  {
+    "requested": [
+      390,
+      844
+    ],
+    "screenshot": "baseline-ar-dark-phone.png",
+    "metrics": {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "scale": 1,
+      "lang": "ar",
+      "dir": "rtl",
+      "theme": "dark",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 390,
+        "bottom": 58.5,
+        "width": 390,
+        "height": 58.5
+      },
+      "account": {
+        "x": 16,
+        "y": 12,
+        "right": 374,
+        "bottom": 170.25,
+        "width": 358,
+        "height": 158.25
+      },
+      "button": {
+        "x": 31,
+        "y": 39.25,
+        "right": 131.1875,
+        "bottom": 107.75,
+        "width": 100.1875,
+        "height": 68.5
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      768,
+      1024
+    ],
+    "screenshot": "baseline-ar-dark-tablet.png",
+    "metrics": {
+      "innerWidth": 768,
+      "innerHeight": 1024,
+      "clientWidth": 768,
+      "scrollWidth": 768,
+      "scale": 1,
+      "lang": "ar",
+      "dir": "rtl",
+      "theme": "dark",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 768,
+        "bottom": 58.5,
+        "width": 768,
+        "height": 58.5
+      },
+      "account": {
+        "x": 16,
+        "y": 12,
+        "right": 752,
+        "bottom": 126.46875,
+        "width": 736,
+        "height": 114.46875
+      },
+      "button": {
+        "x": 32.359375,
+        "y": 28.984375,
+        "right": 152.453125,
+        "bottom": 74.234375,
+        "width": 120.09375,
+        "height": 45.25
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      1440,
+      900
+    ],
+    "screenshot": "baseline-ar-dark-desktop.png",
+    "metrics": {
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "scale": 1,
+      "lang": "ar",
+      "dir": "rtl",
+      "theme": "dark",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 1440,
+        "bottom": 68,
+        "width": 1440,
+        "height": 68
+      },
+      "account": {
+        "x": 180,
+        "y": 12,
+        "right": 1260,
+        "bottom": 138.5,
+        "width": 1080,
+        "height": 126.5
+      },
+      "button": {
+        "x": 203,
+        "y": 35,
+        "right": 323.09375,
+        "bottom": 80.25,
+        "width": 120.09375,
+        "height": 45.25
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      390,
+      844
+    ],
+    "screenshot": "baseline-ar-light-phone.png",
+    "metrics": {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "scale": 1,
+      "lang": "ar",
+      "dir": "rtl",
+      "theme": "light",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 390,
+        "bottom": 58.5,
+        "width": 390,
+        "height": 58.5
+      },
+      "account": {
+        "x": 16,
+        "y": 12,
+        "right": 374,
+        "bottom": 170.25,
+        "width": 358,
+        "height": 158.25
+      },
+      "button": {
+        "x": 31,
+        "y": 39.25,
+        "right": 131.1875,
+        "bottom": 107.75,
+        "width": 100.1875,
+        "height": 68.5
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      768,
+      1024
+    ],
+    "screenshot": "baseline-ar-light-tablet.png",
+    "metrics": {
+      "innerWidth": 768,
+      "innerHeight": 1024,
+      "clientWidth": 768,
+      "scrollWidth": 768,
+      "scale": 1,
+      "lang": "ar",
+      "dir": "rtl",
+      "theme": "light",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 768,
+        "bottom": 58.5,
+        "width": 768,
+        "height": 58.5
+      },
+      "account": {
+        "x": 16,
+        "y": 12,
+        "right": 752,
+        "bottom": 126.46875,
+        "width": 736,
+        "height": 114.46875
+      },
+      "button": {
+        "x": 32.359375,
+        "y": 28.984375,
+        "right": 152.453125,
+        "bottom": 74.234375,
+        "width": 120.09375,
+        "height": 45.25
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      1440,
+      900
+    ],
+    "screenshot": "baseline-ar-light-desktop.png",
+    "metrics": {
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "scale": 1,
+      "lang": "ar",
+      "dir": "rtl",
+      "theme": "light",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 1440,
+        "bottom": 68,
+        "width": 1440,
+        "height": 68
+      },
+      "account": {
+        "x": 180,
+        "y": 12,
+        "right": 1260,
+        "bottom": 138.5,
+        "width": 1080,
+        "height": 126.5
+      },
+      "button": {
+        "x": 203,
+        "y": 35,
+        "right": 323.09375,
+        "bottom": 80.25,
+        "width": 120.09375,
+        "height": 45.25
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      390,
+      844
+    ],
+    "screenshot": "baseline-en-dark-phone.png",
+    "metrics": {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "scale": 1,
+      "lang": "en",
+      "dir": "ltr",
+      "theme": "dark",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 390,
+        "bottom": 58.5,
+        "width": 390,
+        "height": 58.5
+      },
+      "account": {
+        "x": 16,
+        "y": 12,
+        "right": 374,
+        "bottom": 170.25,
+        "width": 358,
+        "height": 158.25
+      },
+      "button": {
+        "x": 258.8125,
+        "y": 39.25,
+        "right": 359,
+        "bottom": 107.75,
+        "width": 100.1875,
+        "height": 68.5
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      768,
+      1024
+    ],
+    "screenshot": "baseline-en-dark-tablet.png",
+    "metrics": {
+      "innerWidth": 768,
+      "innerHeight": 1024,
+      "clientWidth": 768,
+      "scrollWidth": 768,
+      "scale": 1,
+      "lang": "en",
+      "dir": "ltr",
+      "theme": "dark",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 768,
+        "bottom": 58.5,
+        "width": 768,
+        "height": 58.5
+      },
+      "account": {
+        "x": 16,
+        "y": 12,
+        "right": 752,
+        "bottom": 126.46875,
+        "width": 736,
+        "height": 114.46875
+      },
+      "button": {
+        "x": 615.546875,
+        "y": 28.984375,
+        "right": 735.640625,
+        "bottom": 74.234375,
+        "width": 120.09375,
+        "height": 45.25
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      1440,
+      900
+    ],
+    "screenshot": "baseline-en-dark-desktop.png",
+    "metrics": {
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "scale": 1,
+      "lang": "en",
+      "dir": "ltr",
+      "theme": "dark",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 1440,
+        "bottom": 68,
+        "width": 1440,
+        "height": 68
+      },
+      "account": {
+        "x": 180,
+        "y": 12,
+        "right": 1260,
+        "bottom": 138.5,
+        "width": 1080,
+        "height": 126.5
+      },
+      "button": {
+        "x": 1116.90625,
+        "y": 35,
+        "right": 1237,
+        "bottom": 80.25,
+        "width": 120.09375,
+        "height": 45.25
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      390,
+      844
+    ],
+    "screenshot": "baseline-en-light-phone.png",
+    "metrics": {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "scale": 1,
+      "lang": "en",
+      "dir": "ltr",
+      "theme": "light",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 390,
+        "bottom": 58.5,
+        "width": 390,
+        "height": 58.5
+      },
+      "account": {
+        "x": 16,
+        "y": 12,
+        "right": 374,
+        "bottom": 170.25,
+        "width": 358,
+        "height": 158.25
+      },
+      "button": {
+        "x": 258.8125,
+        "y": 39.25,
+        "right": 359,
+        "bottom": 107.75,
+        "width": 100.1875,
+        "height": 68.5
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      768,
+      1024
+    ],
+    "screenshot": "baseline-en-light-tablet.png",
+    "metrics": {
+      "innerWidth": 768,
+      "innerHeight": 1024,
+      "clientWidth": 768,
+      "scrollWidth": 768,
+      "scale": 1,
+      "lang": "en",
+      "dir": "ltr",
+      "theme": "light",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 768,
+        "bottom": 58.5,
+        "width": 768,
+        "height": 58.5
+      },
+      "account": {
+        "x": 16,
+        "y": 12,
+        "right": 752,
+        "bottom": 126.46875,
+        "width": 736,
+        "height": 114.46875
+      },
+      "button": {
+        "x": 615.546875,
+        "y": 28.984375,
+        "right": 735.640625,
+        "bottom": 74.234375,
+        "width": 120.09375,
+        "height": 45.25
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  },
+  {
+    "requested": [
+      1440,
+      900
+    ],
+    "screenshot": "baseline-en-light-desktop.png",
+    "metrics": {
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "scale": 1,
+      "lang": "en",
+      "dir": "ltr",
+      "theme": "light",
+      "top": {
+        "x": 0,
+        "y": 0,
+        "right": 1440,
+        "bottom": 68,
+        "width": 1440,
+        "height": 68
+      },
+      "account": {
+        "x": 180,
+        "y": 12,
+        "right": 1260,
+        "bottom": 138.5,
+        "width": 1080,
+        "height": 126.5
+      },
+      "button": {
+        "x": 1116.90625,
+        "y": 35,
+        "right": 1237,
+        "bottom": 80.25,
+        "width": 120.09375,
+        "height": 45.25
+      },
+      "headerOverlap": true,
+      "buttonClickableAtCenter": false
+    }
+  }
+]

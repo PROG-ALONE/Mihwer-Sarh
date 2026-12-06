@@ -1,0 +1,31 @@
+{
+  "goal_after_edit": {
+    "title": "Final closure c1172501 edited"
+  },
+  "task_after_reopen": {
+    "title": "Acceptance edited task",
+    "status": "active"
+  },
+  "task_after_reload": {
+    "title": "Acceptance edited task",
+    "status": "active"
+  },
+  "periods": {
+    "day": {
+      "selected": "page",
+      "task_present_in_dom": true
+    },
+    "week": {
+      "selected": "page",
+      "task_present_in_dom": true
+    },
+    "month": {
+      "selected": "page",
+      "task_present_in_dom": true
+    },
+    "year": {
+      "selected": "page",
+      "task_present_in_dom": true
+    }
+  }
+}

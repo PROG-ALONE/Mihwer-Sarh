@@ -1,0 +1,131 @@
+ M MIHWAR-API-CONTRACTS.md
+ M MIHWAR-FRONTEND-API-INTEGRATION-REPORT.md
+ M MIHWAR-IMPLEMENTATION-PROGRESS.md
+ M MIHWAR-IMPLEMENTATION-ROADMAP.md
+ M MIHWAR-PRODUCT-INVENTORY.md
+ M MIHWAR-RELEASE-CRITERIA.md
+ M MIHWAR-SECURITY-MODEL.md
+ M SARH-MIHWAR-INTEGRATION.md
+ M api/_lib/access.js
+ M api/_lib/identity.js
+ M api/_lib/mihwar-attachments.js
+ M api/_lib/mihwar-data.js
+ M api/access.test.cjs
+ M api/attachments.local.integration.test.cjs
+ M api/attachments.test.cjs
+ M api/backend.test.cjs
+ M api/v1/[resource].js
+ M api/v1/access.js
+ M api/v1/attachments.js
+ M app.js
+ M frontend/app-routing.test.cjs
+ M frontend/daily-summary.js
+ M frontend/daily-summary.test.cjs
+ M frontend/day-sources.js
+ M frontend/day-sources.test.cjs
+ M frontend/module-records.integration.test.cjs
+ M frontend/module-records.js
+ M frontend/module-records.test.cjs
+ M frontend/server.integration.test.cjs
+ M frontend/task-repository.js
+ M frontend/task-repository.test.cjs
+ M frontend/task-slice.js
+ M frontend/task-slice.test.cjs
+ M habit-ui.js
+ M immersive-journey.css
+ M index.html
+ M living.js
+ M organizer.css
+ M package-lock.json
+ M package.json
+ M paths-lab.js
+ M progress-heatmap.js
+ M progress-heatmap.test.cjs
+ M scripts/local-browser-harness.cjs
+ M scripts/prepare-static-assets.cjs
+ M scripts/test-isolated-pgtap.cjs
+ M scripts/test-local-api-integrations.cjs
+ M style.css
+ M supabase/config.toml
+ M supabase/tests/mihwar_private_attachment_storage.test.sql
+ M supabase/tests/mihwar_rls.test.sql
+ M supabase/tests/mihwar_tasks_access.test.sql
+ M vercel.json
+?? ACCEPTANCE-TEST-PLAN.md
+?? CURRENT-STATE.md
+?? DATA-AND-SYNC-AUDIT.md
+?? DESIGN-SYSTEM-REVIEW.md
+?? FULL-UX-AUDIT.md
+?? IMPLEMENTATION-ROADMAP.md
+?? MIHWAR-COMPLETION-REPORT.md
+?? MIHWAR-DAILY-USE-READINESS-REPORT.md
+?? MIHWAR-FINAL-RELEASE-REPORT.md
+?? MIHWAR-FINAL-VISUAL-QA-REPORT.md
+?? MIHWAR-STORY-REMOVAL-REPORT.md
+?? NAVIGATION-REDESIGN.md
+?? PERFORMANCE-AUDIT.md
+?? PWA-AUDIT.md
+?? REDESIGN-PROPOSAL.md
+?? activities-preview.test.cjs
+?? api/auth-config.test.cjs
+?? api/sarh-identity.test.cjs
+?? api/v1/auth-config.js
+?? auth.css
+?? build-output/
+?? docs/
+?? frontend/auth.js
+?? frontend/auth.test.cjs
+?? frontend/daily-live-prayer.js
+?? frontend/daily-live-prayer.test.cjs
+?? frontend/daily-worship.js
+?? frontend/daily-worship.test.cjs
+?? frontend/development-mode.js
+?? frontend/development-mode.test.cjs
+?? frontend/finance-hub.test.cjs
+?? frontend/live-prayer-service.js
+?? frontend/live-prayer-service.test.cjs
+?? frontend/live-tracker.js
+?? frontend/live-tracker.test.cjs
+?? frontend/period-navigation.test.cjs
+?? frontend/sarh-link.js
+?? frontend/supabase-sdk-entry.js
+?? frontend/time-zone.js
+?? frontend/time-zone.test.cjs
+?? frontend/worship-schedule.js
+?? imgs/
+?? mihwar-app.css
+?? sarh-link.html
+?? scripts/cleanup-isolated-test-users.cjs
+?? scripts/cleanup-isolated-test-users.test.cjs
+?? scripts/isolated-supabase-status.cjs
+?? scripts/isolated-supabase-status.test.cjs
+?? scripts/isolated-test-guard.cjs
+?? scripts/isolated-test-guard.test.cjs
+?? scripts/local-personal-server.cjs
+?? scripts/prepare-static-assets.test.cjs
+?? supabase/migrations/20261123170000_independent_supabase_auth.sql
+?? supabase/migrations/20261127110000_shopping_item_prices.sql
+?? supabase/migrations/20261127120000_note_moments.sql
+?? supabase/migrations/20261127130000_story_onboarding.sql
+?? supabase/migrations/20261127140000_story_resume_new_accounts.sql
+?? supabase/migrations/20261127150000_story_prayer_settings.sql
+?? supabase/migrations/20261127160000_story_sleep_preferences.sql
+?? supabase/migrations/20261127170000_story_welcome_pending.sql
+?? supabase/migrations/20261130100000_disable_story_onboarding.sql
+?? supabase/migrations/202612010002_sarh_linked_access.sql
+?? supabase/migrations/202612010003_sarh_snapshot_ordering.sql
+?? supabase/migrations/20261201100000_worship_record_keys.sql
+?? supabase/migrations/202612020001_trial_48_hours.sql
+?? supabase/migrations/202612020002_private_storage_trial_guard.sql
+?? supabase/migrations/20261202130000_attachment_upload_staging.sql
+?? supabase/migrations/20261205120000_live_tracker.sql
+?? supabase/templates/
+?? supabase/tests/mihwar_auth_profile_provisioning.test.sql
+?? supabase/tests/mihwar_independent_auth.test.sql
+?? supabase/tests/mihwar_note_moments.test.sql
+?? supabase/tests/mihwar_purchase_checklists.test.sql
+?? supabase/tests/mihwar_shopping_prices.test.sql
+?? supabase/tests/mihwar_signed_upload_trial_guard.test.sql
+?? supabase/tests/mihwar_user_preferences.test.sql
+?? supabase/tests/mihwar_worship_records.test.sql
+?? tracker-theme.css

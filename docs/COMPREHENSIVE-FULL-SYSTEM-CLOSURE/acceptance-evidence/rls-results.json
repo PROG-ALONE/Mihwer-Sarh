@@ -1,0 +1,121 @@
+[
+  {
+    "surface": "API",
+    "account": "A",
+    "operation": "create own",
+    "http": 201,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "B",
+    "operation": "create own",
+    "http": 201,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "A",
+    "operation": "read own",
+    "http": 200,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "B",
+    "operation": "read A",
+    "http": 200,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "A",
+    "operation": "update own",
+    "http": 200,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "B",
+    "operation": "update A",
+    "http": 409,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "B",
+    "operation": "forge owner A",
+    "http": 400,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "A",
+    "operation": "transfer owner to B",
+    "http": 400,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "anon",
+    "operation": "read A",
+    "http": 401,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "anon",
+    "operation": "POST task",
+    "http": 401,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "anon",
+    "operation": "PATCH task",
+    "http": 401,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "anon",
+    "operation": "DELETE task",
+    "http": 401,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "B",
+    "operation": "read A goals",
+    "http": 200,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "B",
+    "operation": "read A habits",
+    "http": 200,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "A",
+    "operation": "delete own (unsupported method)",
+    "http": 405,
+    "result": "PASS"
+  },
+  {
+    "surface": "API",
+    "account": "B",
+    "operation": "delete A (unsupported method)",
+    "http": 405,
+    "result": "PASS"
+  },
+  {
+    "surface": "PostgreSQL",
+    "role": "authenticated A/B, anon",
+    "operations": "A/B own CRUD; both cross-account read/update/delete and forged insert; anon CRUD",
+    "result": "PASS",
+    "error": ""
+  }
+]

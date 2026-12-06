@@ -1,0 +1,185 @@
+{
+  "login_form": "PASS",
+  "session_survives_reload": "PASS",
+  "logout_ui_and_reload": "PASS",
+  "old_token_auth_http": 403,
+  "old_token_api_http": 401,
+  "old_refresh_http": 400,
+  "relogin_expiry_message": false,
+  "natural_expiration": "NOT_TESTED",
+  "token_ttl_seconds": 3600,
+  "events": [
+    {
+      "path": "/api/v1/auth-config",
+      "status": 200
+    },
+    {
+      "path": "/auth/v1/token",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/access",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/journeys",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habit-records",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habit-revisions",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habits",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/calendar-events",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/tasks",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/calendar-events",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/user-preferences",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/user-preferences",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habits",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/prayer-records",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habit-revisions",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/daily-reflections",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habit-records",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/prayer-records",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/study-sessions",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/auth-config",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/access",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/journeys",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/tasks",
+      "status": 200
+    },
+    {
+      "path": "/auth/v1/logout",
+      "status": 204
+    },
+    {
+      "path": "/api/v1/auth-config",
+      "status": 200
+    },
+    {
+      "path": "/auth/v1/token",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/access",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/journeys",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/tasks",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/calendar-events",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habit-revisions",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habits",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habit-records",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/calendar-events",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/user-preferences",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/user-preferences",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/prayer-records",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habits",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habit-revisions",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/habit-records",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/daily-reflections",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/study-sessions",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/prayer-records",
+      "status": 200
+    }
+  ]
+}

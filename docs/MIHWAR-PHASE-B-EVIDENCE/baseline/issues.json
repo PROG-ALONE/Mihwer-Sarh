@@ -1,0 +1,4 @@
+[
+  "http 404 /favicon.ico",
+  "http 401 /api/v1/access?action=status"
+]
