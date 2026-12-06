@@ -1,0 +1,70 @@
+:where(.mihwar-ui, .mihwar-modules, .mihwar-auth-redesign, .mihwar-phase-b-scaffold) {
+  --mihwar-bg: #0c1311;
+  --mihwar-bg-soft: #111b17;
+  --mihwar-surface: #16211c;
+  --mihwar-surface-raised: #1b2a23;
+  --mihwar-line: #2d4038;
+  --mihwar-line-strong: #3f5a4f;
+  --mihwar-ink: #eef4ef;
+  --mihwar-muted: #a7b8af;
+  --mihwar-accent: #64d6b0;
+  --mihwar-accent-strong: #36b58b;
+  --mihwar-accent-soft: #13352a;
+  --mihwar-gold: #e4c78c;
+  --mihwar-blue: #9fc3ef;
+  --mihwar-danger: #f0a09a;
+  --mihwar-radius-sm: 10px;
+  --mihwar-radius-md: 16px;
+  --mihwar-radius-lg: 24px;
+  --mihwar-shadow: 0 18px 44px #03080666;
+  --mihwar-font: "SF Arabic", "Geeza Pro", "Noto Naskh Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mihwar-space-1: 4px;
+  --mihwar-space-2: 8px;
+  --mihwar-space-3: 12px;
+  --mihwar-space-4: 16px;
+  --mihwar-space-5: 24px;
+  --mihwar-space-6: 32px;
+  --mihwar-motion: 180ms ease-out;
+}
+
+@media (prefers-color-scheme: light) {
+  :where(.mihwar-ui, .mihwar-modules, .mihwar-auth-redesign, .mihwar-phase-b-scaffold) {
+    --mihwar-bg: #f3f6f2;
+    --mihwar-bg-soft: #edf2ec;
+    --mihwar-surface: #ffffff;
+    --mihwar-surface-raised: #f7faf7;
+    --mihwar-line: #d8e2d8;
+    --mihwar-line-strong: #bdcdc1;
+    --mihwar-ink: #17231d;
+    --mihwar-muted: #5e7268;
+    --mihwar-accent: #16705c;
+    --mihwar-accent-strong: #0f5747;
+    --mihwar-accent-soft: #e2f2eb;
+    --mihwar-gold: #8a641c;
+    --mihwar-blue: #335d99;
+    --mihwar-danger: #a83b34;
+    --mihwar-shadow: 0 16px 38px #26382d14;
+  }
+}
+
+.mihwar-phase-b-scaffold {
+  position: fixed;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 9999;
+  max-width: min(92vw, 420px);
+  padding: 10px 14px;
+  border: 1px solid var(--mihwar-accent);
+  border-radius: var(--mihwar-radius-sm);
+  background: var(--mihwar-surface);
+  color: var(--mihwar-ink);
+  font-family: var(--mihwar-font);
+  font-size: 13px;
+  box-shadow: var(--mihwar-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mihwar-phase-b-scaffold {
+    transition: none;
+  }
+}

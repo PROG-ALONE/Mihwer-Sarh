@@ -1,0 +1,46 @@
+.mihwar-gallery {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 40px);
+  background: var(--mihwar-bg, #0c1311);
+  color: var(--mihwar-ink, #eef4ef);
+  font-family: "SF Arabic", "Geeza Pro", "Noto Naskh Arabic", system-ui, sans-serif;
+}
+
+.mihwar-gallery__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block-end: 24px;
+}
+
+.mihwar-gallery__head h1 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+
+.mihwar-gallery__head p {
+  margin: 0;
+  color: var(--mihwar-muted, #a8b6ac);
+  font-size: 0.9rem;
+}
+
+.mihwar-gallery__grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.mihwar-gallery__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mihwar-gallery__stack {
+  display: grid;
+  gap: 8px;
+}
