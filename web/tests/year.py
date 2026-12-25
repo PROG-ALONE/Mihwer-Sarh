@@ -60,14 +60,14 @@ def compare(g,hs,t,tag):
     go(g,'habits'); g.click('[data-a=htab][data-v=stats]'); g.clock.run_for(40); k=g.eval_on_selector_all('.card.mid .kp b','e=>e.map(x=>x.textContent)'); r,pf=month(hs,t); ok(f'{tag} نسبة الشهر',g.locator('.card.mid .ring b').text_content()==f'{r}%',(g.locator('.card.mid .ring b').text_content(),r)); ok(f'{tag} الأيام الكاملة',k[1]==str(pf),(k,pf)); ok(f'{tag} أفضل سلسلة',k[0]==str(max(h.stats(t)[1] for h in hs)),(k[0],[h.stats(t)[1] for h in hs]))
     for h in hs:
         g.click(f'.ln[data-a=h-stat]:has-text("{h.n}")'); g.clock.run_for(40); v=g.eval_on_selector_all('.sh .kps .kp b','e=>e.map(x=>x.textContent)'); s=h.stats(t); ok(f'{tag} {h.n}',(v[1],v[2],v[3])==(str(s[2]),str(s[0]),str(s[1])),(v,s)); 
-        if h.k!='week': tt=re.search(r'(?:المجموع|Total) ([\d,.]+)',g.locator('.sh .card:has(.ht) .mut').text_content())[1].replace(',',''); ok(f'{tag} مجموع {h.n}',float(tt)==sum(h.v.values()),(tt,sum(h.v.values())))
+        if h.k!='week': tt=re.search(r'(?:المجموع|Total) ([\d,.]+)',g.locator('.sh .card:has(.ht) .mut').text_content())[1].replace(',',''); ok(f'{tag} مجموع {h.n}',float(tt)==sum(q for d,q in h.v.items() if d.year==t.year),(tt,sum(q for d,q in h.v.items() if d.year==t.year))); ok(f'{tag} المجموع الكلي {h.n}',abs(float(v[5].replace(',',''))-sum(h.v.values()))<.06,(v[5],sum(h.v.values())))
         dismiss(g)
     g.click('[data-a=htab][data-v=today]'); g.clock.run_for(30)
 def dbitems(m): return {r.split('|',1)[0]:json.loads(r.split('|',1)[1]) for r in sql(f"select i.id||'|'||jsonb_build_object('k',kind,'d',data,'g',gone) from mh.items i join auth.users u on u.id=i.user_id where u.email='{m}'").split('\n') if r}
 def localitems(g): return {i['id']:{'k':i['kind'],'d':i['data'],'g':i['gone']} for i in g.evaluate("JSON.parse(localStorage[Object.keys(localStorage).find(k=>/^mh:/.test(k))]).items")}
 
 def heavy(b):
-    R=random.Random(1); m='sana1@t.io'; g=page(b,390,'Asia/Baghdad','20:00','+03:00'); login(g,m); sql("update mh.accounts set plan='paid'"); g.wait_for_selector('.sh'); g.click('[data-a=next]'); g.click('.sh [data-v="0:4"]'); g.click('[data-a=done]'); g.clock.run_for(100); go(g,'habits'); g.click('#fab'); g.click('.sh [data-a=c][data-v="5"]'); g.click('.sh [data-a=h][data-v="1"]'); g.clock.run_for(30); g.click('.sh.form [data-a=ok]'); g.clock.run_for(60)
+    R=random.Random(1); m='sana1@t.io'; g=page(b,390,'Asia/Baghdad','20:00','+03:00'); login(g,m); sql("update mh.accounts set plan='paid'"); g.wait_for_selector('.sh'); g.click('[data-a=next]'); g.click('.sh [data-v="0:4"]'); g.click('[data-a=done]'); g.clock.run_for(100); go(g,'habits'); g.click('#fab'); g.click('.sh [data-a=c][data-v="6"]'); g.click('.sh [data-a=h][data-v="1"]'); g.clock.run_for(30); g.click('.sh.form [data-a=ok]'); g.clock.run_for(60)
     W=H('شرب الماء','day',8,START);Q=H('قراءة كتاب','day',20,START);A=H('أذكار الصباح','day',1,START);T=H('تمرين','week',1,START);T.goalw=4;C=H('كافيين أقل','quit',2,START); hs=[W,Q,A,T,C]
     go(g,'tasks'); 
     for t,rep in (('مراجعة الأسبوع اليوم','w'),('دفع الإيجار 31','m')):
@@ -186,13 +186,13 @@ def buyer(b):
     a.click('[data-v=code]'); a.click('[data-a=new]'); a.clock.run_for(30); a.click('.sh [data-a=d][data-v="365"]'); a.click('.sh [data-a=ok]'); a.wait_for_selector('.code'); g.fill('#cd',a.locator('.code').inner_text()); g.click('[data-a=redeem]'); g.wait_for_timeout(400); g.clock.run_for(100); dismiss(g); ok('سنة مفعّلة',sql(f"select round(extract(epoch from paid_until-now())/86400) from mh.accounts a join auth.users u on u.id=a.user_id where email='{m}'")=='365')
     g.clock.fast_forward(432000000); g.clock.run_for(60); go(g,'vision'); 
     while g.locator('.mv2 b').inner_text()!='2026': g.click('[data-a=v-year][data-v="1"]'); g.clock.run_for(30)
-    g.click('[data-a=v-new] >> nth=0'); g.clock.run_for(30); g.fill('#gn','12 كتاباً'); g.click('.mg [data-v="0"]'); g.click('.mg [data-v="11"]'); g.fill('#gs','\n'.join(f'كتاب {i+1}' for i in range(12))); g.click('.sh [data-a=ok]'); g.clock.run_for(60); ok('خطوة لكل شهر',all(g.locator(f'.mc[data-m="{k}"] .st1').count()==1 for k in range(12)))
+    g.click('[data-a=v-new] >> nth=0'); g.clock.run_for(400); g.click('.sh [data-a=own]'); g.clock.run_for(400); g.fill('#gn','12 كتاباً'); g.click('.mg [data-v="0"]'); g.click('.mg [data-v="11"]'); g.fill('#gs','\n'.join(f'كتاب {i+1}' for i in range(12))); g.click('.sh [data-a=ok]'); g.clock.run_for(60); ok('خطوة لكل شهر',all(g.locator(f'.mc[data-m="{k}"] .st1').count()==1 for k in range(12)))
     for k in range(12):
         ok(f'شهر {k+1} على العجلة',g.locator('.mc.cur').get_attribute('data-m')==str(k),g.locator('.mc.cur').get_attribute('data-m')); g.click(f'.mc[data-m="{k}"] .bar-c'); g.clock.run_for(60); e=js_round(100*(k+1)/12); ok(f'نسبة شهر {k+1}',g.locator('.wy').text_content()==f'{e}%',(g.locator('.wy').text_content(),e))
         if k<11:
             for _ in range(31 if k in(0,2,4,6,7,9) else 28 if k==1 else 30): g.clock.fast_forward(86400000)
             g.clock.run_for(60)
-    g.screenshot(path='/tmp/year-vision.png'); ok('وصل إلى هدفه','وصلت' in g.locator('.gl').inner_text()); ok('لا أخطاء',not g.errs and not a.errs,(g.errs+a.errs)[:3])
+    g.screenshot(path='/tmp/year-vision.png'); ok('وصل إلى هدفه','وصلت' in g.locator('.gbs').inner_text()); ok('لا أخطاء',not g.errs and not a.errs,(g.errs+a.errs)[:3])
 with P() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
     try: {'heavy':heavy,'twin':twin,'london':london,'buyer':buyer}[who](b)

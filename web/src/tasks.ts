@@ -1,5 +1,5 @@
 /** شاشة المهام: الشريط نفسه كالعادات، ويمتلئ بالخطوات الفرعية. */
-import { all, del, get, put, snapshot } from './store.ts';
+import { all, del, get, pref, put, snapshot } from './store.ts';
 import type { Task } from './model.ts';
 import { subDone, taskDone } from './act.ts';
 import { late, tasks, tasksOn, taskShare, type TK } from './day.ts';
@@ -7,7 +7,8 @@ import { parseTask } from './parse.ts';
 import { add, count, dayShort, esc, L, longDay, monthName, near, t12, today, uid, week } from './util.ts';
 import { $, $$, chips, ic, ring, sheet, toast } from './ui.ts';
 export const PC = ['#7D8A96', '#3E8BD8', '#E8912D', '#DC4B3E'], PN = (): string[] => [L('عادية', 'Normal'), L('خفيفة', 'Low'), L('مهمة', 'High'), L('عاجلة', 'Urgent')];
-export const strip = (d: string, f: (x: string) => number | null, max?: string): string => `<div class="strip">${week(d).map(x => { const v = f(x); return `<button type="button" data-a="pickday" data-v="${x}" aria-pressed="${x === d}" class="${x === today() ? 'cur' : ''}" ${max && x > max ? 'data-fut' : ''} aria-label="${longDay(x)}${v === null ? '' : ` ${Math.round(v * 100)}%`}"><small>${dayShort(x)}</small>${ring(v || 0, 38, 4, String(+x.slice(8)), v === 1 ? 'var(--gold)' : 'var(--ac)')}</button>`; }).join('')}</div>`;
+const days = (d: string, max?: string): string[] => { const t = today(); return max && pref().strip === 'last' ? Array.from({ length: 7 }, (_, i) => add(d <= t && d > add(t, -7) ? t : d, i - 6)) : week(d); };
+export const strip = (d: string, f: (x: string) => number | null, max?: string): string => `<div class="strip">${days(d, max).map(x => { const v = f(x); return `<button type="button" data-a="pickday" data-v="${x}" aria-pressed="${x === d}" class="${x === today() ? 'cur' : ''}" ${max && x > max ? 'data-fut' : ''} aria-label="${longDay(x)}${v === null ? '' : ` ${Math.round(v * 100)}%`}"><small>${dayShort(x)}</small>${ring(v || 0, 38, 4, String(+x.slice(8)), v === 1 ? 'var(--gold)' : 'var(--ac)')}</button>`; }).join('')}</div>`;
 const mv = (d: string): string => `<div class="mv2"><button type="button" class="rb sm" data-a="wk" data-v="-7" aria-label="${L('الأسبوع السابق', 'Previous week')}">${ic('back', 'dir')}</button><b>${monthName(+d.slice(5, 7) - 1)} ${d.slice(0, 4)}</b><button type="button" class="rb sm" data-a="wk" data-v="7" aria-label="${L('الأسبوع التالي', 'Next week')}">${ic('fwd', 'dir')}</button></div>`;
 export const weekHead = (d: string, f: (x: string) => number | null, max?: string): string => mv(d) + strip(d, f, max);
 export function taskBar({ id, d: t }: TK, showDay = false): string {

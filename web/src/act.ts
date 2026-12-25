@@ -1,11 +1,13 @@
 /** أفعال المستخدم على البيانات، كل فعل مع تراجع. */
-import { del, get, log, logId, patch, pref, put, reader, setLog, snapshot } from './store.ts';
+import { del, get, log, logId, patch, pref, put, reader, setLog, setPref, snapshot } from './store.ts';
 import type { Habit, Renew, Task } from './model.ts';
 import { met, periodStart } from './habit.ts';
 import { add, addMonths, L, today, uid } from './util.ts';
-import { confetti, keypad, memoSheet, toast, vibe } from './ui.ts';
+import { confetti, fx, keypad, memoSheet, toast, vibe } from './ui.ts';
 import { habitScore, score } from './day.ts';
 import { pname } from './sky.ts';
+fx.snd = () => pref().snd !== false; fx.fun = () => pref().fun !== false; fx.pre = u => pref().pre?.[u] || [];
+fx.keep = (u, n) => { const p = { ...pref().pre }; p[u] = [...(p[u] || []), n].sort((a, b) => a - b).slice(-6); setPref({ pre: p }); };
 const party = (before: number | null, d: string): void => { if (d === today() && (before ?? 0) < 1 && score(d) === 1) { confetti(); toast(L('أكملت يومك كله', 'Your whole day is done')); } };
 
 export function taskDone(id: string): void {

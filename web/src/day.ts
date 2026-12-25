@@ -1,7 +1,8 @@
 /** ما يخص اليوم: المهام والعادات ونسبة الإنجاز ومحطات المسار. مشترك بين الشاشات. */
 import { all, log, memo, pref, reader } from './store.ts';
 import type { Habit, Sleep, Task } from './model.ts';
-import { dayRate, due, met, must, ratio } from './habit.ts';
+import { dayRate, due, met, must, ratio, useVac } from './habit.ts';
+useVac(() => pref().vac || []);
 import { add, fromMins, hm, L, mins, today, ymd } from './util.ts';
 import { PRAYERS, pname, sun, type Sun } from './sky.ts';
 export type TK = { id: string; d: Task }; export type HB = { id: string; d: Habit };
