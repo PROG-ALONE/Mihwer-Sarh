@@ -2,7 +2,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined, KEY = import.meta.env.VITE_SUPABASE_KEY as string | undefined;
 export const sb: SupabaseClient | null = URL_ && KEY ? createClient(URL_, KEY, { auth: { storageKey: 'mh_auth', flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } }) : null;
-export interface Me { admin: boolean; name: string; plan: 'trial' | 'paid' | 'stopped'; write: boolean; until: string | null; vapid: string | null }
+export interface Me { admin: boolean; name: string; plan: 'trial' | 'paid' | 'stopped'; write: boolean; until: string | null; vapid: string | null; sarh?: boolean }
 export async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!sb) throw new Error('no_server');
   const { data, error } = await sb.rpc(fn, args); if (error) throw Object.assign(new Error(error.message), { code: error.code });

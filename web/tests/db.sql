@@ -57,3 +57,58 @@ select tt.t(mh_me() @> '{"plan":"stopped","write":false}' and mh_redeem(:'c1') @
 select mh_delete_me();
 reset role;
 select tt.t(not exists(select 1 from mh.items where user_id = '00000000-0000-0000-0000-00000000000b'), 'delete removes everything');
+-- ---------- العادات المشتركة ----------
+reset role;
+insert into auth.users (id, email, email_confirmed_at) values ('00000000-0000-0000-0000-0000000000c1','h@x.io',now()),('00000000-0000-0000-0000-0000000000c2','w@x.io',now()),('00000000-0000-0000-0000-0000000000c3','z@x.io',now());
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1'; select mh_me();
+select mh_circle_new('بيتنا', 'couple', 'أبو سارة')->>'id' as c \gset
+select mh_circle_invite(:'c') as inv \gset
+select tt.t(length(:'inv') = 9, 'invite code');
+select mh_sync(0, jsonb_build_array(jsonb_build_object('id','hw1','kind','habit','mtime',1,'data',jsonb_build_object('t','ورد','goal',1,'sh',:'c')), jsonb_build_object('id','l:hw1:'||current_date,'kind','log','mtime',1,'data',jsonb_build_object('h','hw1','d',current_date,'v',1,'memo','سر','mood','🙂')), jsonb_build_object('id','priv','kind','habit','mtime',1,'data',jsonb_build_object('t','خاصة')), jsonb_build_object('id','l:priv:'||current_date,'kind','log','mtime',1,'data',jsonb_build_object('h','priv','d',current_date,'v',9))));
+select mh_circle_share(:'c', 'hw1', '{"t":"ورد","goal":1}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c3'; select mh_me();
+select tt.t(tt.bad(format('select mh_circle_share(%L,%L,%L)', :'c', 'x1', '{}')) and tt.bad(format('select mh_circle_invite(%L)', :'c')) and mh_circles() = '[]', 'outsider sees and does nothing');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2'; select mh_me();
+select tt.t(mh_circle_join('ZZZZ-ZZZZ', 'x') @> '{"why":"bad"}', 'wrong invite');
+select tt.t(mh_circle_join(lower(:'inv'), 'أم سارة') @> '{"ok":true}', 'join by invite');
+select tt.t(mh_circle_join(:'inv', 'x') @> '{"ok":false}', 'invite works once');
+select tt.t(mh_circles()->0->'members'->0->'habits'->'hw1'->>current_date::text = '1', 'partner progress visible');
+select tt.t(mh_circles()::text not like '%سر%' and mh_circles()::text not like '%خاصة%' and mh_circles()::text not like '%priv%' and mh_circles()::text not like '%x.io%' and mh_circles()::text not like '%0000000000c1%', 'memo, private habits, email and user id hidden');
+select tt.t(mh_circles()->0->'members'->1->'habits' = '{}', 'partner who did not add the habit shows nothing');
+select mh_circle_share(:'c', 'hw1', '{"t":"تخريب"}');
+select tt.t(mh_circles()->0->'shared'->0->'d'->>'t' = 'ورد', 'only the owner edits a shared habit');
+select mh_circle_share(:'c', 'hw1', '{}', false);
+select tt.t(jsonb_array_length(mh_circles()->0->'shared') = 1, 'only the owner stops sharing');
+select mh_cheer(:'c', (mh_circles()->0->'members'->0->>'id')::uuid, '❤️'); select mh_cheer(:'c', (mh_circles()->0->'members'->0->>'id')::uuid, '🔥');
+select tt.t(tt.bad(format('select mh_cheer(%L,%L,%L)', :'c', (mh_circles()->0->'members'->1->>'id'), '❤️')) and tt.bad(format('select mh_cheer(%L,%L,%L)', :'c', (mh_circles()->0->'members'->0->>'id'), '<b>')), 'no self cheer, no free text');
+select mh_circle_invite(:'c') as inv2 \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c3';
+select tt.t(mh_circle_join(:'inv2', 'z') @> '{"why":"full"}', 'couple is two');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select tt.t(mh_circles()->0->'got' = '[{"nick":"أم سارة","e":"🔥"}]', 'cheer received'); select mh_reminders('[]');
+reset role; select tt.t((select count(*) from mh.reminders where user_id = '00000000-0000-0000-0000-0000000000c1') = 1, 'one cheer notice a day, kept by a new schedule'); set role authenticated;
+select mh_sync(0, jsonb_build_array(jsonb_build_object('id','hw1','kind','habit','mtime',9,'data',jsonb_build_object('t','ورد','goal',1))));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+select tt.t(mh_circles()->0->'members'->0->'habits' = '{}', 'taking a habit back hides its log at once');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1'; select mh_circle_leave(:'c');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2'; select tt.t(jsonb_array_length(mh_circles()->0->'members') = 1, 'leaving'); select mh_circle_leave(:'c'); reset role; select tt.t(not exists (select 1 from mh.circles), 'empty circle removed');
+-- ---------- صَرح ----------
+create function tt.jwt(s text, k text) returns text language sql as $$ select 'h.' || rtrim(translate(replace(encode(convert_to(json_build_object('sub', s, 'n', 'ﷺ')::text, 'UTF8'), 'base64'), E'\n', ''), '+/', '-_'), '=') || '.' || k $$; grant execute on function tt.jwt to authenticated;
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select tt.t(mh_sarh_link('x') @> '{"why":"session"}' and mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'fake')) @> '{"why":"session"}', 'forged sarh session refused');
+select tt.t(mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'down')) @> '{"why":"net"}', 'sarh down');
+select tt.t(mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'none')) @> '{"ok":true,"licence":"trial_not_started"}' and mh_me()->>'plan' = 'trial', 'linked without a licence stays trial');
+select tt.t(mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'good')) @> '{"ok":true}' and mh_me() @> '{"plan":"paid","write":true,"until":null}', 'sarh licence activates');
+select tt.t(mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000002', 'good')) @> '{"why":"other"}', 'account keeps its sarh account');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+select tt.t(mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'good')) @> '{"why":"taken"}', 'one licence, one account');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select tt.t(mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'gone')) @> '{"ok":true}' and mh_me()->>'plan' = 'trial', 'refund at sarh ends it');
+select mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'good'));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000ad'; select mh_admin_plan('00000000-0000-0000-0000-0000000000c1', 'trial'); select mh_admin_plan('00000000-0000-0000-0000-0000000000c1', 'paid');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1'; select mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'gone'));
+select tt.t(mh_me() @> '{"plan":"paid","sarh":true}', 'a refund at sarh does not touch what the admin gave');
+reset role;
+select tt.t(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('mh') and has_function_privilege('authenticated', p.oid, 'execute')) and not exists (select 1 from pg_proc p where p.proname like 'mh\_%' and has_function_privilege('anon', p.oid, 'execute')), 'no internal or anonymous access');
+select tt.t((select bool_and(relrowsecurity) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'mh' and c.relkind = 'r'), 'RLS on every table');
