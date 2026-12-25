@@ -138,7 +138,7 @@ def heavy(b):
     c=g.context.new_cdp_session(g); c.send('Performance.enable'); q=lambda:{x['name']:x['value'] for x in c.send('Performance.getMetrics')['metrics']}; a=q(); 
     for tb in 'path tasks habits vision remind'.split(): go(g,tb)
     z=q(); per=1000*(z['TaskDuration']-a['TaskDuration'])/5; ok('السرعة بعد سنة',per<250,per); print('سرعة فتح القسم بعد سنة ms',round(per),'سجلات',len(B_),'حجم التخزين KB',g.evaluate("Object.values(localStorage).reduce((a,x)=>a+x.length,0)")//1024)
-    rm=sql("select count(*),min(at at time zone 'Asia/Baghdad'),max(at at time zone 'Asia/Baghdad') from mh.reminders"); print('تذكيرات قادمة في الخادم:',rm); ok('التذكيرات وصلت الخادم',DAYS<365 or int(rm.split('|')[0])>0,rm); g.screenshot(path='/tmp/s/year-path.png'); go(g,'habits'); g.screenshot(path='/tmp/s/year-hab.png'); ok('لا أخطاء',not g.errs,g.errs[:3])
+    rm=sql("select count(*),min(at at time zone 'Asia/Baghdad'),max(at at time zone 'Asia/Baghdad') from mh.reminders"); print('تذكيرات قادمة في الخادم:',rm); ok('التذكيرات وصلت الخادم',DAYS<365 or int(rm.split('|')[0])>0,rm); g.screenshot(path='/tmp/year-path.png'); go(g,'habits'); g.screenshot(path='/tmp/year-hab.png'); ok('لا أخطاء',not g.errs,g.errs[:3])
 def twin(b):
     """حساب واحد على هاتف وحاسوب، مع أيام بلا إنترنت وتعديل السجل نفسه من الجهازين"""
     R=random.Random(2); m='sana2@t.io'; g=page(b,390,'Asia/Baghdad','19:00','+03:00'); login(g,m); g.wait_for_selector('.sh'); g.click('[data-a=next]'); g.click('[data-a=done]'); settle(g); h=page(b,1280,'Asia/Baghdad','19:00','+03:00'); login(h,m); settle(h); sql("update mh.accounts set plan='paid'"); W=H('شرب الماء','day',8,START);Q=H('قراءة كتاب','day',20,START);A=H('أذكار الصباح','day',1,START); hs=[W,Q,A]; offl=0; go(g,'habits'); go(h,'habits')
@@ -192,7 +192,7 @@ def buyer(b):
         if k<11:
             for _ in range(31 if k in(0,2,4,6,7,9) else 28 if k==1 else 30): g.clock.fast_forward(86400000)
             g.clock.run_for(60)
-    g.screenshot(path='/tmp/s/year-vision.png'); ok('وصل إلى هدفه','وصلت' in g.locator('.gl').inner_text()); ok('لا أخطاء',not g.errs and not a.errs,(g.errs+a.errs)[:3])
+    g.screenshot(path='/tmp/year-vision.png'); ok('وصل إلى هدفه','وصلت' in g.locator('.gl').inner_text()); ok('لا أخطاء',not g.errs and not a.errs,(g.errs+a.errs)[:3])
 with P() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
     try: {'heavy':heavy,'twin':twin,'london':london,'buyer':buyer}[who](b)
