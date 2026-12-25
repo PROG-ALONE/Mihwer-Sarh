@@ -1,6 +1,6 @@
 import '@fontsource-variable/readex-pro/wght.css';
 import './style.css';
-import { installed, platform, rpc, sb, type Me } from './cloud.ts';
+import { hasGoogle, installed, platform, rpc, sb, type Me } from './cloud.ts';
 import { canWrite, get, isDemo, onChange, onFull, onLocked, onSync, open, openDemo, pref, reader, setPref, setWrite, state, sync } from './store.ts';
 import { $, $$, closeAll, ic, sheet, sheetOpen, swipes, toast } from './ui.ts';
 import { add, clamp, getLang, L, setWeekStart, today } from './util.ts';
@@ -91,7 +91,7 @@ document.addEventListener('visibilitychange', () => { if (!booted || document.hi
 
 /* ---------- الدخول ---------- */
 let tries = 0;
-function authView(step: 'mail' | 'code' = 'mail'): void { booted = false; document.body.className = 'auth'; document.body.innerHTML = authHTML(step, mail); document.documentElement.dataset.theme = 'light'; if (step === 'code') $<HTMLInputElement>('[name=c]')?.focus(); }
+function authView(step: 'mail' | 'code' = 'mail'): void { booted = false; document.body.className = 'auth'; document.body.innerHTML = authHTML(step, mail); if (step === 'mail') void hasGoogle().then(y => { const b = $('.gg'); if (b) b.hidden = !y; }); document.documentElement.dataset.theme = 'light'; if (step === 'code') $<HTMLInputElement>('[name=c]')?.focus(); }
 const err = (t: string): void => { const e = $('.au .err'); if (e) e.textContent = t; };
 function auth(a: string): boolean {
   if (!document.body.classList.contains('auth')) return false; if (a === 'demo') { openDemo(demoSeed()); booted = true; startApp(); } else if (a === 'back') authView(); else if (a === 'google') void google().then(err); else if (a === 'again') void sendCode(mail).then(x => err(x || L('أُرسل رمز جديد.', 'A new code was sent.'))); return true;
