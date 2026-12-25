@@ -39,7 +39,7 @@ def js_round(x): return int(x+0.5)
 def month(hs,t):
     a=t.replace(day=1); xs=[score(hs,a+D.timedelta(i)) for i in range(t.day)]; xs=[x for x in xs if x is not None]; return (js_round(100*sum(xs)/len(xs)) if xs else 0, sum(1 for x in xs if x>1-1e-9))
 def page(b,W,tz,hh,off): 
-    c=b.new_context(viewport={'width':W,'height':844},timezone_id=tz,locale='ar-IQ',has_touch=W<700,service_workers='block',reduced_motion='reduce'); c.grant_permissions(['notifications'],origin=U[:-1]); g=c.new_page(); g.errs=[]; g.on('pageerror',lambda e:g.errs.append(str(e))); g.set_default_timeout(8000)
+    c=b.new_context(viewport={'width':W,'height':844},timezone_id=tz,locale='ar-IQ',has_touch=W<700,service_workers='block',reduced_motion='reduce'); c.grant_permissions(['notifications'],origin=U[:-1]); c.add_init_script("const o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...a){return k==='webgl'?null:o.call(this,k,...a)}"); g=c.new_page(); g.errs=[]; g.on('pageerror',lambda e:g.errs.append(str(e))); g.set_default_timeout(8000)
     g.clock.install(time=D.datetime.fromisoformat(f'{START}T{hh}:00{off}')); return g
 def login(g,m): g.goto(U); g.fill('[name=m]',m); g.click('[type=submit]'); g.fill('[name=c]','123456'); g.click('[type=submit]'); g.wait_for_selector('#nav')
 def go(g,t): g.click(f'#nav [data-v={t}]'); g.clock.run_for(40)
@@ -67,7 +67,7 @@ def dbitems(m): return {r.split('|',1)[0]:json.loads(r.split('|',1)[1]) for r in
 def localitems(g): return {i['id']:{'k':i['kind'],'d':i['data'],'g':i['gone']} for i in g.evaluate("JSON.parse(localStorage[Object.keys(localStorage).find(k=>/^mh:/.test(k))]).items")}
 
 def heavy(b):
-    R=random.Random(1); m='sana1@t.io'; g=page(b,390,'Asia/Baghdad','20:00','+03:00'); login(g,m); sql("update mh.accounts set plan='paid'"); g.wait_for_selector('.sh'); g.click('[data-a=next]'); g.click('.sh [data-v="0:4"]'); g.click('[data-a=done]'); g.clock.run_for(100); go(g,'habits'); g.click('#fab'); g.click('.sh [data-a=c][data-v="6"]'); g.click('.sh [data-a=h][data-v="1"]'); g.clock.run_for(30); g.click('.sh.form [data-a=ok]'); g.clock.run_for(60)
+    R=random.Random(1); m='sana1@t.io'; g=page(b,390,'Asia/Baghdad','20:00','+03:00'); login(g,m); sql("update mh.accounts set plan='paid'"); g.wait_for_selector('.sh'); g.click('[data-a=who]'); g.click('[data-a=next]'); g.click('.sh [data-v="0:4"]'); g.click('[data-a=done]'); g.clock.run_for(100); go(g,'habits'); g.click('#fab'); g.click('.sh [data-a=c][data-v="6"]'); g.click('.sh [data-a=h][data-v="1"]'); g.clock.run_for(30); g.click('.sh.form [data-a=ok]'); g.clock.run_for(60)
     W=H('شرب الماء','day',8,START);Q=H('قراءة كتاب','day',20,START);A=H('أذكار الصباح','day',1,START);T=H('تمرين','week',1,START);T.goalw=4;C=H('كافيين أقل','quit',2,START); hs=[W,Q,A,T,C]
     go(g,'tasks'); 
     for t,rep in (('مراجعة الأسبوع اليوم','w'),('دفع الإيجار 31','m')):
@@ -141,7 +141,7 @@ def heavy(b):
     rm=sql("select count(*),min(at at time zone 'Asia/Baghdad'),max(at at time zone 'Asia/Baghdad') from mh.reminders"); print('تذكيرات قادمة في الخادم:',rm); ok('التذكيرات وصلت الخادم',DAYS<365 or int(rm.split('|')[0])>0,rm); g.screenshot(path='/tmp/year-path.png'); go(g,'habits'); g.screenshot(path='/tmp/year-hab.png'); ok('لا أخطاء',not g.errs,g.errs[:3])
 def twin(b):
     """حساب واحد على هاتف وحاسوب، مع أيام بلا إنترنت وتعديل السجل نفسه من الجهازين"""
-    R=random.Random(2); m='sana2@t.io'; g=page(b,390,'Asia/Baghdad','19:00','+03:00'); login(g,m); g.wait_for_selector('.sh'); g.click('[data-a=next]'); g.click('[data-a=done]'); settle(g); h=page(b,1280,'Asia/Baghdad','19:00','+03:00'); login(h,m); settle(h); sql("update mh.accounts set plan='paid'"); W=H('شرب الماء','day',8,START);Q=H('قراءة كتاب','day',20,START);A=H('أذكار الصباح','day',1,START); hs=[W,Q,A]; offl=0; go(g,'habits'); go(h,'habits')
+    R=random.Random(2); m='sana2@t.io'; g=page(b,390,'Asia/Baghdad','19:00','+03:00'); login(g,m); g.wait_for_selector('.sh'); g.click('[data-a=who]'); g.click('[data-a=next]'); g.click('[data-a=done]'); settle(g); h=page(b,1280,'Asia/Baghdad','19:00','+03:00'); login(h,m); settle(h); sql("update mh.accounts set plan='paid'"); W=H('شرب الماء','day',8,START);Q=H('قراءة كتاب','day',20,START);A=H('أذكار الصباح','day',1,START); hs=[W,Q,A]; offl=0; go(g,'habits'); go(h,'habits')
     for i in range(DAYS):
         t=START+D.timedelta(i)
         if i:
@@ -165,7 +165,7 @@ def twin(b):
     ok('الخادم يطابق الجهازين',localitems(g)==dbitems(m)==localitems(h)); ok('لا أخطاء',not g.errs and not h.errs,(g.errs+h.errs)[:3])
 def london(b):
     """إنجليزي في لندن: توقيت صيفي، أسبوع يبدأ الإثنين، استعمال متقطع، وتعديل أيام سابقة"""
-    R=random.Random(3); m='sana3@t.io'; g=page(b,390,'Europe/London','23:30','+00:00'); g.goto(U); g.evaluate("localStorage.mh_lang='en'"); login(g,m); g.wait_for_selector('.sh'); g.click('[data-a=next]'); g.click('[data-a=done]'); g.clock.run_for(50); sql("update mh.accounts set plan='paid'"); g.click('[data-a=settings]'); g.click('.sh [data-a=ws]'); g.click('.sh:last-of-type [data-v="1"]'); dismiss(g); W=H('Drink water','day',8,START,0);Q=H('Read a book','day',20,START,0);A=H('Morning adhkar','day',1,START,0); hs=[W,Q,A]; go(g,'habits')
+    R=random.Random(3); m='sana3@t.io'; g=page(b,390,'Europe/London','23:30','+00:00'); g.goto(U); g.evaluate("localStorage.mh_lang='en'"); login(g,m); g.wait_for_selector('.sh'); g.click('[data-a=who]'); g.click('[data-a=next]'); g.click('[data-a=done]'); g.clock.run_for(50); sql("update mh.accounts set plan='paid'"); g.click('[data-a=settings]'); g.click('.sh [data-a=ws]'); g.click('.sh:last-of-type [data-v="1"]'); dismiss(g); W=H('Drink water','day',8,START,0);Q=H('Read a book','day',20,START,0);A=H('Morning adhkar','day',1,START,0); hs=[W,Q,A]; go(g,'habits')
     for i in range(DAYS):
         t=START+D.timedelta(i)
         if i:
@@ -181,7 +181,7 @@ def london(b):
     compare(g,hs,t,'آخر السنة لندن'); ok('حُفظ',settle(g)); ok('لا أخطاء',not g.errs,g.errs[:3])
 def buyer(b):
     """تجربة 48 ساعة تنتهي، يقرأ ولا يكتب، ثم يُفعّل بكود ويكمل السنة على هدف بـ12 خطوة"""
-    m='sana4@t.io'; g=page(b,390,'Asia/Baghdad','18:00','+03:00'); login(g,m); g.wait_for_selector('.sh'); g.click('[data-a=next]'); g.click('[data-a=done]'); g.clock.run_for(50); settle(g); a=page(b,1100,'Asia/Baghdad','18:00','+03:00'); a.goto(U); a.fill('[name=m]','boss@test.io'); a.click('[type=submit]'); a.fill('[name=c]','123456'); a.click('[type=submit]'); a.wait_for_selector('.ag')
+    m='sana4@t.io'; g=page(b,390,'Asia/Baghdad','18:00','+03:00'); login(g,m); g.wait_for_selector('.sh'); g.click('[data-a=who]'); g.click('[data-a=next]'); g.click('[data-a=done]'); g.clock.run_for(50); settle(g); a=page(b,1100,'Asia/Baghdad','18:00','+03:00'); a.goto(U); a.fill('[name=m]','boss@test.io'); a.click('[type=submit]'); a.fill('[name=c]','123456'); a.click('[type=submit]'); a.wait_for_selector('.ag')
     sql(f"update mh.accounts set trial_until=now()-interval '1 minute' where user_id=(select id from auth.users where email='{m}')"); g.clock.fast_forward(172800000); g.evaluate("dispatchEvent(new Event('mh-me'))"); g.wait_for_timeout(300); g.clock.run_for(300); go(g,'habits'); ok('يرى بياناته بعد التجربة',g.locator('.bar.h').count()==3); n=len(dbitems(m)); g.click('.bar.h .bar-c >> nth=0'); g.clock.run_for(60); ok('لوحة التفعيل','انتهت مدة التجربة' in g.locator('.sh h2').inner_text()); ok('لم يُكتب شيء',len(dbitems(m))==n)
     a.click('[data-v=code]'); a.click('[data-a=new]'); a.clock.run_for(30); a.click('.sh [data-a=d][data-v="365"]'); a.click('.sh [data-a=ok]'); a.wait_for_selector('.code'); g.fill('#cd',a.locator('.code').inner_text()); g.click('[data-a=redeem]'); g.wait_for_timeout(400); g.clock.run_for(100); dismiss(g); ok('سنة مفعّلة',sql(f"select round(extract(epoch from paid_until-now())/86400) from mh.accounts a join auth.users u on u.id=a.user_id where email='{m}'")=='365')
     g.clock.fast_forward(432000000); g.clock.run_for(60); go(g,'vision'); 

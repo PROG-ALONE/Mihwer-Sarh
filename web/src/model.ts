@@ -12,6 +12,7 @@ export interface Buy { t: string; q?: string; s: string; rem?: string; x?: numbe
 export interface Renew { t: string; e: string; c: string; next: string; day: number; k: 'w' | 'm' | 'y'; n: number; rem: number; at: string; note?: string; off?: number }
 export interface Sleep { d: string; bed?: number; wake?: number }
 export interface Pray { d: string; x: Record<string, number> }
-export interface Pref { city?: string; lat?: number; lng?: number; method?: string; asr?: 'std' | 'hanafi'; adj?: Record<string, number>; bed?: string; wake?: string; theme?: 'light' | 'auto' | 'dark'; ws?: number; pray?: boolean; prayRem?: boolean; bedRem?: boolean; keep?: boolean; hello?: boolean; vac?: Array<{ a: string; b?: string }>; strip?: 'week' | 'last'; stk?: 'cur' | 'total' | 'off'; snd?: boolean; fun?: boolean; badge?: boolean; sum?: string; pre?: Record<string, number[]> }
+export interface Who { g: 'm' | 'f'; y?: number; sk?: number; col?: string; fit?: 'a' | 'b'; veil?: boolean }
+export interface Pref { who?: Who; city?: string; lat?: number; lng?: number; method?: string; asr?: 'std' | 'hanafi'; adj?: Record<string, number>; bed?: string; wake?: string; theme?: 'light' | 'auto' | 'dark'; ws?: number; pray?: boolean; prayRem?: boolean; bedRem?: boolean; keep?: boolean; hello?: boolean; vac?: Array<{ a: string; b?: string }>; strip?: 'week' | 'last'; stk?: 'cur' | 'total' | 'off'; snd?: boolean; fun?: boolean; badge?: boolean; sum?: string; pre?: Record<string, number[]> }
 export interface Data { task: Task; habit: Habit; log: Log; goal: Goal; buy: Buy; sub: Renew; sleep: Sleep; pray: Pray; pref: Pref }
 export interface Item<K extends Kind = Kind> { id: string; kind: K; data: Data[K]; gone: boolean; mtime: number }
