@@ -1,0 +1,12 @@
+# النسخة القديمة تبقى في المستودع ولا تُنشر
+/*
+!/web
+!/api
+!/vercel.json
+/api/_lib
+/api/v1
+/api/*.test.cjs
+/web/node_modules
+/web/dist
+/web/dist-test
+/web/tests

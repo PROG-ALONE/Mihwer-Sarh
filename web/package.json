@@ -1,0 +1,26 @@
+{
+  "name": "mihwer",
+  "private": true,
+  "version": "3.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "test:db": "bash tests/db.sh"
+  },
+  "dependencies": {
+    "@fontsource-variable/readex-pro": "^5.3.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "adhan": "^4.4.6",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/web-push": "^3.6.4",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

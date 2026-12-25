@@ -22,3 +22,13 @@ quality-evidence/
 /*.png
 /*.jpg
 /*.jpeg
+
+# web
+web/node_modules/
+web/dist/
+web/dist-test/
+build-output/
+!web/public/
+!web/public/**
+# قيم عامة تظهر في المتصفح بطبيعتها
+!web/.env.production

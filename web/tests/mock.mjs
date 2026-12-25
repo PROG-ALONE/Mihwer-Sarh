@@ -1,0 +1,16 @@
+// خادم اختبار: يقلّد مسارات Supabase المستعملة ويشغّل دوال القاعدة الحقيقية على Postgres محلي. رمز الدخول دائماً 123456.
+import http from 'node:http'; import pg from 'pg'; import crypto from 'node:crypto';
+const pool = new pg.Pool({ host: '/tmp', port: 5599, user: 'postgres', database: process.env.DB || 'mhsim', max: 12 }), J = s => Buffer.from(JSON.stringify(s)).toString('base64url'), PORT = +(process.env.PORT || 8200);
+const user = async email => { let r = await pool.query('select id from auth.users where email=$1', [email]); if (!r.rows[0]) r = await pool.query("insert into auth.users(email,email_confirmed_at) values ($1,now()) returning id", [email]); return { id: r.rows[0].id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() }; };
+const sess = u => { const access_token = `${J({ alg: 'HS256', typ: 'JWT' })}.${J({ sub: u.id, email: u.email, role: 'authenticated', exp: 4102444800 })}.${crypto.randomBytes(8).toString('hex')}`; return { access_token, token_type: 'bearer', expires_in: 1e9, expires_at: 4102444800, refresh_token: u.email, user: u }; };
+let down = false;
+http.createServer((q, s) => { let b = ''; q.on('data', d => (b += d)); q.on('end', async () => {
+  const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' }, send = (c, o) => { s.writeHead(c, H); s.end(o === undefined ? '' : JSON.stringify(o)); }; if (q.method === 'OPTIONS') return send(200, {}); const u = new URL(q.url, 'http://x'), a = b ? JSON.parse(b) : {};
+  if (u.pathname === '/_down') { down = u.searchParams.get('v') === '1'; return send(200, { down }); } if (down) return send(503, { message: 'down' });
+  if (u.pathname === '/auth/v1/otp') return a.email.includes('limit') ? send(429, { msg: 'rate limit', message: 'email rate limit exceeded' }) : send(200, {});
+  if (u.pathname === '/auth/v1/verify') return a.token === '123456' ? send(200, sess(await user(a.email))) : send(403, { msg: 'Token has expired or is invalid', message: 'Token has expired or is invalid' });
+  if (u.pathname === '/auth/v1/token') return send(200, sess(await user(a.refresh_token))); if (u.pathname === '/auth/v1/logout') return send(204); if (u.pathname.startsWith('/auth/v1/')) return send(200, {});
+  const f = u.pathname.match(/^\/rest\/v1\/rpc\/(mh_\w+)$/)?.[1]; if (!f) return send(404, { message: 'nf' });
+  let sub = null; try { sub = JSON.parse(Buffer.from((q.headers.authorization || '').split('.')[1], 'base64url')).sub; } catch { /* anon */ }
+  const c = await pool.connect(); try { await c.query('begin'); await c.query(`set local role ${sub ? 'authenticated' : 'anon'}`); if (sub) await c.query("select set_config('request.jwt.claim.sub',$1,true)", [sub]); const k = Object.keys(a), r = await c.query(`select public.${f}(${k.map((x, i) => `${x} => $${i + 1}`).join(',')}) v`, k.map(x => (a[x] !== null && typeof a[x] === 'object' ? JSON.stringify(a[x]) : a[x]))); await c.query('commit'); send(200, r.rows[0].v === '' ? null : r.rows[0].v); } catch (e) { await c.query('rollback'); send(e.code === '42501' ? 403 : 400, { message: e.message, code: e.code }); } finally { c.release(); }
+}); }).listen(PORT, '127.0.0.1');
