@@ -13,21 +13,35 @@ export const tasks = (): TK[] => memo('tk', () => all('task').sort((a, b) => (a.
 export const tasksOn = (d: string): TK[] => memo('ton:' + d, () => tasks().filter(t => t.d.d === d));
 export const late = (): TK[] => { const n = today(); return tasks().filter(t => !t.d.done && t.d.d && t.d.d < n).sort((a, b) => a.d.d!.localeCompare(b.d.d!)); };
 export const taskShare = (t: Task): number => (t.done ? 1 : t.sub?.length ? t.sub.filter(s => s.x).length / t.sub.length : 0);
-/** نسبة اليوم من المهام والعادات. الصلاة لا تدخل فيها. */
+/** أول يوم سُجلت فيه صلاة: قبله لا تُحسب على أحد */
+const since = (): string => memo('psince', () => all('pray').filter(p => PRAYERS.some(k => p.d.x[k])).reduce((m, p) => (p.d.d < m ? p.d.d : m), '9999'));
+export const praysOn = (d: string): boolean => pref().pray !== false && d >= since();
+/** نسبة اليوم من 100: المهام والعادات والصلوات الخمس. النوافل والأذكار نقاط زائدة ولا تنقص النسبة. */
 export function score(d: string): number | null {
-  return memo('sc:' + d, () => { let n = 0, s = 0; for (const h of habits()) { const v = reader(h.id); if (must(h.d, v, d)) { n++; s += Math.min(1, ratio(h.d, v, d)); } } for (const t of tasksOn(d)) { n++; s += taskShare(t.d); } return n ? s / n : null; });
+  return memo('sc:' + d, () => { let n = 0, s = 0; for (const h of habits()) { const v = reader(h.id); if (must(h.d, v, d)) { n++; s += Math.min(1, ratio(h.d, v, d)); } } for (const t of tasksOn(d)) { n++; s += taskShare(t.d); } if (praysOn(d)) { const x = prayed(d); n += 5; s += PRAYERS.filter(k => x[k]).length; } return n ? s / n : null; });
 }
 export const habitScore = (d: string): number | null => memo('hs:' + d, () => dayRate(habits().map(h => ({ h: h.d, v: reader(h.id) })), d));
 export function avg(from: string, to: string, f: (d: string) => number | null = score): number | null { let n = 0, s = 0; for (let d = from; d <= to; d = add(d, 1)) { const x = f(d); if (x !== null) { n++; s += x; } } return n ? s / n : null; }
 export const sleepOf = (d: string): Sleep | undefined => all('sleep').find(s => s.d.d === d)?.d;
 export const prayed = (d: string): Record<string, number> => all('pray').find(p => p.d.d === d)?.d.x || {};
 export const sleepLen = (s?: Sleep): number | null => (s?.bed && s.wake && s.wake > s.bed ? Math.min(960, (s.wake - s.bed) / 6e4) : null);
-export interface Stop { k: 'wake' | 'pray' | 'task' | 'habit' | 'bed'; id: string; m: number; t: string; time: string; done: boolean; e: string; c: string; r: number }
+/** عبادات تُعرض على المسار، ويُخفى أي منها من الإعدادات */
+export const DEEN = ['am', 'duha', 'pm', 'night', 'sl'] as const;
+export const deenOn = (k: string): boolean => pref().pray !== false && pref().deen?.[k] !== false;
+/** الثلث الأخير من الليل: من المغرب إلى الفجر التالي */
+export const nightOf = (d: string): { last: number; fajr: number } => { const s = sunOf(d), f = sunOf(add(d, 1)).f, len = 1440 - s.m + f; return { last: s.m + (len * 2) / 3, fajr: f }; };
+const EXTRA: Record<string, number> = { am: 5, pm: 5, sl: 5, duha: 10, qiyam: 15, shaf: 5, witr: 10 };
+export interface Pts { all: number; tasks: number; habits: number; pray: number; more: number; full: boolean }
+/** نقاط اليوم: مهمة 10 والعاجلة 15، عادة 10، صلاة 10، نافلة وذكر 5 إلى 15، تسجيل النوم 5، ويوم كامل 30 */
+export function points(d: string): Pts { return memo('pt:' + d, () => { let t = 0, h = 0; for (const x of tasksOn(d)) if (x.d.done) t += x.d.p === 3 ? 15 : 10; for (const x of habits()) { const v = reader(x.id); if (v(d)?.skip) continue; if (due(x.d, v, d) || v(d)?.v) { const r = met(x.d, v, d) && v(d) ? 1 : x.d.type === 'quit' ? 0 : Math.min(1, ratio(x.d, v, d)); h += Math.floor(10 * r); } } const x = prayed(d), p = PRAYERS.filter(k => x[k]).length * 10, m = Object.entries(EXTRA).reduce((s, [k, n]) => s + (x[k] ? n : 0), 0) + (sleepLen(sleepOf(d)) ? 5 : 0), full = score(d) === 1; t = Math.min(t, 150); h = Math.min(h, 100); return { all: t + h + p + m + (full ? 30 : 0), tasks: t, habits: h, pray: p, more: m, full }; }); }
+export interface Stop { k: 'deen' | 'wake' | 'pray' | 'task' | 'habit' | 'bed'; id: string; m: number; t: string; time: string; done: boolean; e: string; c: string; r: number }
 const RANGE = { any: 0, am: 9 * 60, noon: 14 * 60, pm: 20 * 60 };
 export function stops(d: string): Stop[] {
   const p = pref(), s = sunOf(d), out: Stop[] = [], sl = sleepOf(d), next = sleepOf(add(d, 1)), wake = sl?.wake ? mins(hm(new Date(sl.wake))) : mins(p.wake || '07:00');
   out.push({ k: 'wake', id: d, m: Math.min(wake, 1439), t: sl?.wake ? L('استيقظت', 'Woke up') : L('الاستيقاظ', 'Wake up'), time: fromMins(wake), done: !!sl?.wake, e: 'sun', c: '#F0A92B', r: sl?.wake ? 1 : 0 });
-  if (p.pray !== false) { const x = prayed(d), fri = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8)).getDay() === 5; for (const k of PRAYERS) out.push({ k: 'pray', id: k, m: s[k], t: pname(k, fri), time: fromMins(s[k]), done: !!x[k], e: '', c: '', r: x[k] ? 1 : 0 }); }
+  if (p.pray !== false) { const x = prayed(d), fri = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8)).getDay() === 5; for (const k of PRAYERS) out.push({ k: 'pray', id: k, m: s[k], t: pname(k, fri), time: fromMins(s[k]), done: !!x[k], e: '', c: '', r: x[k] ? 1 : 0 });
+    const dn = (id: string, m: number, t: string, e: string, r: number): void => { if (deenOn(id) && !habitsOn(d).some(h => h.d.t === t)) out.push({ k: 'deen', id, m, t, time: '', done: r >= 1, e, c: '#4FB89A', r }); }, N = nightOf(d), late = p.qiyam === 'late', nm = late ? Math.round(N.last) % 1440 : Math.min(1425, s.i + 40);
+    dn('am', s.f + 20, L('أذكار الصباح', 'Morning adhkar'), 'sun', x.am ? 1 : 0); dn('duha', s.rise + 70, L('صلاة الضحى', 'Duha prayer'), 'duha', x.duha ? 1 : 0); dn('pm', s.a + 25, L('أذكار المساء', 'Evening adhkar'), 'dusk', x.pm ? 1 : 0); dn('night', nm, L('قيام الليل والوتر', 'Night prayer & witr'), 'moon', x.witr ? 1 : (['qiyam', 'shaf'].filter(k => x[k]).length) / 3); }
   for (const t of tasksOn(d)) if (t.d.at) out.push({ k: 'task', id: t.id, m: mins(t.d.at), t: t.d.t, time: t.d.at, done: !!t.d.done, e: '', c: ['#8A94A0', '#3E8BD8', '#E8912D', '#DC4B3E'][t.d.p] || '#8A94A0', r: taskShare(t.d) });
   for (const h of habitsOn(d)) if (h.d.at || h.d.range !== 'any') { const v = reader(h.id); out.push({ k: 'habit', id: h.id, m: h.d.at ? mins(h.d.at) : RANGE[h.d.range], t: h.d.t, time: h.d.at || '', done: met(h.d, v, d), e: h.d.e, c: h.d.c, r: Math.min(1, ratio(h.d, v, d)) }); }
   const bm = mins(p.bed || '23:00'), slept = next?.bed, b = slept ? mins(hm(new Date(slept))) : bm; let m = b < 720 ? b + 1440 : b; if (slept && ymd(new Date(slept)) === d && b < 720) m = b;

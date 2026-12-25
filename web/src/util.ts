@@ -36,6 +36,8 @@ export const dayName = (s: string): string => fmt(s, { weekday: 'long' });
 export const dayShort = (s: string): string => (lang === 'ar' ? ['أحد', 'إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'][dow(s)] : fmt(s, { weekday: 'short' }));
 export const monthName = (m: number): string => (lang === 'ar' ? ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'][m] : new Date(2024, m, 1).toLocaleDateString('en-GB', { month: 'long' }));
 export const longDay = (s: string): string => `${dayName(s)} ${+s.slice(8)} ${monthName(+s.slice(5, 7) - 1)}`;
+/** التاريخ الهجري بتقويم أم القرى، والفرق يوم أو يومان بحسب رؤية بلدك من الإعدادات */
+export const hijri = (s: string, off = 0): string => { try { return new Intl.DateTimeFormat(`${lang === 'ar' ? 'ar' : 'en'}-u-ca-islamic-umalqura-nu-latn`, { day: 'numeric', month: 'long', year: 'numeric' }).format(toDate(add(s, off))).replace(/\s*AH$/, ' AH'); } catch { return ''; } };
 /** 12 ساعة بلا أصفار زائدة: 5:07 م */
 export const t12 = (s: string): string => { const h = +s.slice(0, 2); return `${h % 12 || 12}:${s.slice(3, 5)} ${h < 12 ? L('ص', 'AM') : L('م', 'PM')}`; };
 export const near = (s: string): string => { const n = diff(today(), s); return n === 0 ? L('اليوم', 'Today') : n === 1 ? L('غداً', 'Tomorrow') : n === -1 ? L('أمس', 'Yesterday') : n === 2 ? L('بعد غد', 'In 2 days') : n > 2 && n < 7 ? dayName(s) : `${+s.slice(8)} ${monthName(+s.slice(5, 7) - 1)}${s.slice(0, 4) !== today().slice(0, 4) ? ' ' + s.slice(0, 4) : ''}`; };

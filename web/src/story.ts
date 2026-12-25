@@ -1,6 +1,8 @@
 /** قصة الهدف وقصة السنة: مشهد يبدأ ليلاً وينتهي بالفجر، تُضاء فيه الخطوات بترتيب إنجازها. يُرسم على الجهاز ويُحفظ صورة أو فيديو. */
 import { all, get } from './store.ts';
 import { habits, prayed, score } from './day.ts';
+import { PRAYERS } from './sky.ts';
+import { heroReady } from './hero.ts';
 import { met } from './habit.ts';
 import { reader } from './store.ts';
 import { goalAmount, goalRate, goals, type G } from './goals.ts';
@@ -53,7 +55,7 @@ function goalFilm(g0: G, v: HTMLCanvasElement): Film {
 }
 /* ---------- قصة السنة ---------- */
 function yearFilm(y: number, v: HTMLCanvasElement): Film {
-  const t0 = today(), ds: Array<{ v: number | null; m: number; d: number }> = []; let best = 0, prs = 0, live = 0; for (let m = 0; m < 12; m++) for (let k = 1, z = new Date(y, m + 1, 0).getDate(); k <= z; k++) { const d = `${y}-${String(m + 1).padStart(2, '0')}-${String(k).padStart(2, '0')}`, s = d > t0 ? null : score(d); if (s === 1) best++; if (s) live++; if (d <= t0) prs += Object.keys(prayed(d)).length; ds.push({ v: s, m, d: k }); }
+  const t0 = today(), ds: Array<{ v: number | null; m: number; d: number }> = []; let best = 0, prs = 0, live = 0; for (let m = 0; m < 12; m++) for (let k = 1, z = new Date(y, m + 1, 0).getDate(); k <= z; k++) { const d = `${y}-${String(m + 1).padStart(2, '0')}-${String(k).padStart(2, '0')}`, s = d > t0 ? null : score(d); if (s === 1) best++; if (s) live++; if (d <= t0) prs += PRAYERS.filter(k => prayed(d)[k]).length; ds.push({ v: s, m, d: k }); }
   const gs = goals(y), dn = all('task').filter(x => x.d.done && new Date(x.d.done).getFullYear() === y).length, hd = habits(true).concat(habits()).length, w = who(), A = 2.4, B = A + 8, Cc = B + (gs.length ? Math.min(6, 1.6 + gs.length * 0.7) : 0), D = Cc + 5, full = gs.filter(g => goalRate(g) >= 1).length;
   // طريق السنة: اثنا عشر منعطفاً، وكل يوم مصباح عليه
   const pos = (i: number): [number, number, number] => { const q = ds[i], rtl = getLang() === 'ar' ? -1 : 1, z = q.m / 11, sp = 470 - z * 300, u = (q.d - 1) / 30, dir = q.m % 2 ? -1 : 1, yy = 1560 - z * 980 - Math.sin(u * Math.PI) * 8; return [W / 2 + rtl * dir * (u - 0.5) * 2 * sp, yy - u * (74 - z * 22), 9.5 - z * 5]; };
@@ -70,7 +72,7 @@ function yearFilm(y: number, v: HTMLCanvasElement): Film {
 const save = async (b: Blob, name: string, ok: string): Promise<void> => { const f = new File([b], name, { type: b.type }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; } } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); toast(ok); };
 const kind = (): string => (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream ? '' : ['video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(k => MediaRecorder.isTypeSupported(k)) || '');
 export async function story(what: { goal?: string; year?: number }): Promise<void> {
-  if ($('#story')) return; const g0 = what.goal ? get('goal', what.goal) : undefined; if (what.goal && !g0) return; let v: HTMLCanvasElement; try { [v] = await Promise.all([valley(), document.fonts.ready]); } catch { return toast(L('تعذّر تحميل المشهد. حاول وأنت متصل.', 'Could not load the scene. Try online.')); }
+  if ($('#story')) return; const g0 = what.goal ? get('goal', what.goal) : undefined; if (what.goal && !g0) return; let v: HTMLCanvasElement; try { [v] = await Promise.all([valley(), document.fonts.ready, heroReady(who())]); } catch { return toast(L('تعذّر تحميل المشهد. حاول وأنت متصل.', 'Could not load the scene. Try online.')); }
   const F = g0 ? goalFilm({ id: what.goal!, d: g0 }, v) : yearFilm(what.year!, v), el = document.createElement('div'), back0 = document.activeElement as HTMLElement | null, was = document.body.classList.contains('lock'); el.id = 'story'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', g0 ? L(`قصة هدف ${g0.t}`, `Story of ${g0.t}`) : L(`قصة سنة ${what.year}`, `Story of ${what.year}`)); el.tabIndex = -1;
   el.innerHTML = `<i class="sty-p"><u></u></i><canvas width="${W}" height="${H}"></canvas><button type="button" class="sty-x" data-y="x" aria-label="${L('إغلاق', 'Close')}">${ic('x')}</button><div class="sty-b"><button type="button" data-y="again">${ic('undo')}<span>${L('إعادة', 'Replay')}</span></button><button type="button" data-y="img">${ic('down2')}<span>${L('صورة', 'Image')}</span></button>${kind() ? `<button type="button" data-y="vid">${ic('play')}<span>${L('فيديو', 'Video')}</span></button>` : ''}</div>`; document.body.append(el); document.body.classList.add('lock'); el.focus();
   const c = $<HTMLCanvasElement>('canvas', el)!, g = c.getContext('2d')!, bar = $('u', el)!; let t0 = performance.now(), raf = 0, rec: MediaRecorder | null = null, keep = false; const at = (t: number): void => { g.setTransform(1, 0, 0, 1, 0, 0); F.draw(g, t); bar.style.transform = `scaleX(${clamp(t / F.dur, 0, 1)})`; };

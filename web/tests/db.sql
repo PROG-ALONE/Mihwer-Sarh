@@ -32,7 +32,7 @@ select tt.t(mh_sync(0)->'items' @> '[{"id":"t2","data":{}}]' and not mh_sync(0)-
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000ae';
 select tt.t(tt.bad('select mh_admin_overview()'), 'unconfirmed admin email refused');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000ad';
-select tt.t(mh_me() = '{"admin":true}', 'admin sees panel only');
+select tt.t(mh_me() @> '{"admin":true,"write":true}', 'admin account also uses the app');
 select tt.t((mh_admin_overview()->>'users')::int = 2 and mh_admin_overview()->'kinds' @> '{"task":2}', 'overview excludes admin');
 select mh_admin_code('هدية', 30, 1) as c1 \gset
 select mh_admin_code('دائم', null, 1) as c2 \gset
@@ -112,6 +112,23 @@ select mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'good'));
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000ad'; select mh_admin_plan('00000000-0000-0000-0000-0000000000c1', 'trial'); select mh_admin_plan('00000000-0000-0000-0000-0000000000c1', 'paid');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1'; select mh_sarh_link(tt.jwt('11111111-0000-0000-0000-000000000001', 'gone'));
 select tt.t(mh_me() @> '{"plan":"paid","sarh":true}', 'a refund at sarh does not touch what the admin gave');
+-- الصدارة
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select tt.t(mh_board()->>'me' is null and mh_board()->'rows' = '[]', 'board starts empty and private');
+select mh_board_push('[{"d":"2026-12-25","p":100,"c":80}]'); select tt.t(mh_board()->'rows' = '[]', 'no push without joining');
+select tt.t(mh_board_join('<b>x')->>'why' = 'name' and mh_board_join('a@b.c')->>'why' = 'name' and mh_board_join('07701234567')->>'why' = 'name' and mh_board_join('x')->>'why' = 'name', 'no markup, email or phone as a name');
+select tt.t(mh_board_join('  علي   حسن ')->>'name' = 'علي حسن', 'joins with a clean name');
+select mh_sync(0, jsonb_build_array(jsonb_build_object('id','bt1','kind','task','mtime',5,'data',jsonb_build_object('t','سر','d',(now() at time zone 'Asia/Baghdad')::date,'done',1)), jsonb_build_object('id','l:bh:'||(now() at time zone 'Asia/Baghdad')::date,'kind','log','mtime',5,'data',jsonb_build_object('h','bh','v',2))));
+select mh_board_push(jsonb_build_array(jsonb_build_object('d',(now() at time zone 'Asia/Baghdad')::date,'p',9999,'c',400), jsonb_build_object('d','2020-01-01','p',50,'c',50)));
+select tt.t(mh_board()->'rows'->0 @> '{"n":1,"name":"علي حسن","pct":100,"tasks":1,"habits":3,"pts":195,"me":true}' and jsonb_array_length(mh_board('month')->'rows') = 1, 'server counts the work and caps the points');
+select tt.t(mh_board()::text not like '%سر%' and mh_board()::text not like '%@%' and mh_board()::text not like '%0000-0000%', 'board shows no titles, emails or ids');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+select tt.t(mh_board_join('علي حسن')->>'why' = 'taken', 'names are unique');
+select tt.t(mh_board()->'rows'->0 @> '{"me":false}' and tt.bad('select mh_admin_board()') and tt.bad('select mh_admin_stars()'), 'others see the row, not the admin list');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000ad'; select mh_admin_board_hide((mh_admin_board()->0->>'id')::uuid, true);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2'; select tt.t(mh_board()->'rows' = '[]', 'admin can hide a name');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1'; select tt.t((mh_board()->'me'->>'hidden')::boolean, 'owner knows it is hidden'); select mh_board_join('', false);
+select tt.t(mh_board()->>'me' is null, 'leaving removes the row and its days');
 reset role;
 select tt.t(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('mh') and has_function_privilege('authenticated', p.oid, 'execute')) and not exists (select 1 from pg_proc p where p.proname like 'mh\_%' and has_function_privilege('anon', p.oid, 'execute')), 'no internal or anonymous access');
 select tt.t((select bool_and(relrowsecurity) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'mh' and c.relkind = 'r'), 'RLS on every table');

@@ -1,7 +1,7 @@
 #!/bin/bash
 # سنة كاملة لآلاف المستخدمين بالدوال الحقيقية: كل يوم مزامنة مستقلة لكل مستخدم. tests/load.sh [مستخدمون] [أيام]
 cd "$(dirname "$0")/.."; export PGUSER=postgres PGHOST=${PGHOST:-/tmp} PGPORT=${PGPORT:-5599}; N=${1:-3000}; D=${2:-365}; J=${3:-2}; DB=mhload; Q="psql -qAt -d $DB -v ON_ERROR_STOP=1"
-dropdb --if-exists $DB; createdb $DB; psql -qd $DB -f tests/stub.sql >/dev/null 2>&1; for f in supabase/0001*.sql supabase/0003*.sql supabase/0004*.sql; do $Q -f $f || exit 1; done
+dropdb --if-exists $DB; createdb $DB; psql -qd $DB -f tests/stub.sql >/dev/null 2>&1; for f in supabase/0001*.sql supabase/0003*.sql supabase/0004*.sql supabase/0005*.sql; do $Q -f $f || exit 1; done
 $Q <<SQL
 insert into auth.users (id, email, email_confirmed_at) select ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, 'u' || i || '@load.test', now() from generate_series(1, $N) i; insert into auth.users (email, email_confirmed_at) values ('boss@load.test', now()); insert into mh.admins values ('boss@load.test');
 create schema t; create function t.u(i int) returns uuid language sql immutable as \$\$ select ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid \$\$;

@@ -1,22 +1,22 @@
 /** من يمشي في مسارك: الجنس والعمر واللباس، بمعاينة حية. */
 import { pref, setPref } from './store.ts';
-import { ageOf, CLOTH, drawHero, SKINS, stageOf, type Who } from './hero.ts';
+import { ageOf, CLOTH, colOf, drawHero, SKINS, stageOf, type Who } from './hero.ts';
 import { L } from './util.ts';
 import { $, calm, chips, ic, sheet } from './ui.ts';
 export const who = (): Who => pref().who || { g: 'm' };
 let W: Who = { g: 'm' };
 const yr = new Date().getFullYear();
 export function whoHTML(): string {
-  const a = ageOf(W), s = stageOf(a), big = s !== 'kid', fit = W.fit ?? (s === 'elder' ? 'b' : 'a');
+  const a = ageOf(W), s = stageOf(a), fit = W.fit ?? 'a';
   return `<div class="wp"><canvas id="wpv" aria-hidden="true"></canvas></div>${chips('w-g', [['m', L('ذكر', 'Male')], ['f', L('أنثى', 'Female')]], W.g, 'two')}
   <label class="f"><span>${L('العمر', 'Age')}</span><input id="wa" type="number" inputmode="numeric" min="3" max="100" value="${W.y ? a : ''}" placeholder="30"></label>
-  ${W.g === 'm' ? `<div class="f"><span>${L('اللباس', 'Clothing')}</span>${chips('w-f', [['a', L('قميص', 'Shirt')], ['b', L('دشداشة', 'Thobe')]], fit)}</div>` : `<div class="f"><span>${L('اللباس', 'Clothing')}</span>${big ? chips('w-f', [['a', L('ثوب طويل', 'Long dress')], ['b', L('عباءة', 'Abaya')]], fit) : ''}${chips('w-v', [['1', L('بحجاب', 'With hijab')], ['0', L('بلا حجاب', 'No hijab')]], (W.veil ?? a >= 9) ? '1' : '0')}</div>`}
-  <div class="f"><span>${L('لون اللباس', 'Clothing colour')}</span><div class="wc">${CLOTH.map(c => `<button type="button" data-a="w-c" data-v="${c}" style="--c:${c}" aria-pressed="${(W.col || (W.g === 'f' ? CLOTH[2] : CLOTH[1])) === c}" aria-label="${c}">${ic('check')}</button>`).join('')}</div></div>
+  ${s === 'adult' || (s === 'kid' && W.g === 'm') ? `<div class="f"><span>${L('اللباس', 'Clothing')}</span>${chips('w-f', W.g === 'm' ? [['a', L('قميص', 'Shirt')], ['b', L('دشداشة', 'Thobe')]] : [['a', L('ثوب طويل', 'Long dress')], ['b', L('عباءة', 'Abaya')]], fit)}</div>` : ''}
+  <div class="f"><span>${L('لون اللباس', 'Clothing colour')}</span><div class="wc">${CLOTH.map(c => `<button type="button" data-a="w-c" data-v="${c}" style="--c:${c}" aria-pressed="${colOf(W) === c}" aria-label="${c}">${ic('check')}</button>`).join('')}</div></div>
   <div class="f"><span>${L('لون البشرة', 'Skin tone')}</span><div class="wc">${SKINS.map((c, i) => `<button type="button" data-a="w-s" data-v="${i}" style="--c:${c}" aria-pressed="${(W.sk ?? 1) === i}" aria-label="${i + 1}">${ic('check')}</button>`).join('')}</div></div>`;
 }
 /** يقرأ ما كُتب في خانة العمر */
 export function whoAge(v: string): void { const n = Math.round(+v); W.y = n >= 3 && n <= 100 ? yr - n : undefined; }
-export function whoTap(a: string, v: string): boolean { if (a === 'w-g') { W = { g: v as 'm', y: W.y, sk: W.sk }; } else if (a === 'w-f') W.fit = v as 'a'; else if (a === 'w-v') W.veil = v === '1'; else if (a === 'w-c') W.col = v; else if (a === 'w-s') W.sk = +v; else return false; return true; }
+export function whoTap(a: string, v: string): boolean { if (a === 'w-g') { W = { g: v as 'm', y: W.y, sk: W.sk }; } else if (a === 'w-f') { W.fit = v as 'a'; W.col = undefined; } else if (a === 'w-c') W.col = v; else if (a === 'w-s') W.sk = +v; else return false; return true; }
 export const whoStart = (): void => { W = { ...who() }; };
 export const whoSave = (): void => { setPref({ who: { ...W } }); };
 export function whoLive(): void {
