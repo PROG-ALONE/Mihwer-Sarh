@@ -22,7 +22,19 @@ export function authHTML(step: 'mail' | 'code', mail: string): string {
 }
 export async function sendCode(m: string): Promise<string> { if (!sb) return L('الخادم غير مضبوط بعد.', 'Server not configured.'); const { error } = await sb.auth.signInWithOtp({ email: m, options: { shouldCreateUser: true } }).catch(e => ({ error: e as Error })); return error ? why(error.message) : ''; }
 export async function checkCode(m: string, c: string): Promise<string> { const { error } = await sb!.auth.verifyOtp({ email: m, token: c, type: 'email' }).catch(e => ({ error: e as Error })); return error ? why(error.message) : ''; }
-export async function google(): Promise<string> { if (!sb) return L('الخادم غير مضبوط بعد.', 'Server not configured.'); const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } }).catch(e => ({ error: e as Error })); return error ? why(error.message) : ''; }
+/** معرّف عام بطبيعته: يقول لـGoogle إلى أي تطبيق يعود. لا سر هنا ولا في الخادم */
+const GID = '199343022752-licp11j5f8emeg2hh9kt7n45rp4jd80j.apps.googleusercontent.com';
+const hexOf = (b: Uint8Array): string => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+/** يفتح صفحة Google نفسها، وتعود بهوية موقّعة تتحقق منها القاعدة */
+export async function google(): Promise<string> {
+  if (!sb) return L('الخادم غير مضبوط بعد.', 'Server not configured.');
+  try { const n = hexOf(crypto.getRandomValues(new Uint8Array(20))), st = hexOf(crypto.getRandomValues(new Uint8Array(16))), h = hexOf(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(n)))); sessionStorage.setItem('mh_g', JSON.stringify([n, st])); location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GID, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: h, state: st, prompt: 'select_account' })); return ''; } catch { return why(''); }
+}
+/** العودة من Google. null: لم نعد منها أصلاً */
+export async function googleBack(): Promise<string | null> {
+  const q = new URLSearchParams(location.hash.slice(1)), t = q.get('id_token'), st = q.get('state'); if (!st || (!t && !q.get('error'))) return null; history.replaceState(null, '', '/'); let k: string[] = []; try { k = JSON.parse(sessionStorage.getItem('mh_g') || '[]') as string[]; sessionStorage.removeItem('mh_g'); } catch { /* */ }
+  const no = L('لم يكتمل الدخول بحساب Google. حاول ثانية، أو ادخل ببريدك.', 'Google sign-in did not finish. Try again or use your email.'); if (!t || k[1] !== st || !sb) return no; const { error } = await sb.auth.signInWithIdToken({ provider: 'google', token: t, nonce: k[0] }).catch(e => ({ error: e as Error })); return error ? no : '';
+}
 export async function signOut(): Promise<void> {
   if (!isDemo()) { if (pending()) await sync(); if (pending() && !(await ask(L('تغييرات لم تُرفع', 'Unsynced changes'), L(`${pending()} تغييراً لم يصل إلى حسابك بعد. إن خرجت الآن فستُفقد.`, `${pending()} changes are not saved to your account yet and will be lost.`), L('اخرج وافقدها', 'Sign out anyway'), true))) return; await disablePush(); localStorage.removeItem('mh_as'); await sb?.auth.signOut({ scope: 'local' }).catch(() => {}); }
   forget(); close(true); location.replace('/');

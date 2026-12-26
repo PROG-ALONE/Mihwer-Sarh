@@ -16,7 +16,7 @@ import { addShared, cheer, circleSet, invite, joinSheet, loadCircles, newCircle,
 import { moodSheet, repStep, setRep, shareReport, type Rep } from './report.ts';
 import { habitScore, habitsOn } from './day.ts';
 import { again, buySheet, buyWhen, got, quickBuy, remindHTML, renewed, sendSchedule, setVapid, subOff, subSheet, type RTab } from './remind.ts';
-import { applyTheme, authHTML, checkCode, citySheet, google, logo, paywall, sendCode, settings } from './account.ts';
+import { applyTheme, authHTML, checkCode, citySheet, google, googleBack, logo, paywall, sendCode, settings } from './account.ts';
 import { habitAdd, habitPad, habitSet, taskDone } from './act.ts';
 import { habits } from './day.ts';
 import { digits } from './parse.ts';
@@ -148,8 +148,9 @@ async function enter(uid: string, email: string): Promise<void> {
 async function boot(): Promise<void> {
   if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('/sw.js').catch(() => {});
   if (location.hash === '#demo') { openDemo(demoSeed()); booted = true; history.replaceState(null, '', '/'); return startApp(); }
-  if (!sb) return authView(); const { data } = await sb.auth.getSession(); if (data.session) await enter(data.session.user.id, data.session.user.email || ''); else authView();
+  if (!sb) return authView(); const gb = await googleBack(); const { data } = await sb.auth.getSession(); if (data.session) await enter(data.session.user.id, data.session.user.email || ''); else authView();
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s) setTimeout(() => void enter(s.user.id, s.user.email || ''), 0); if (ev === 'SIGNED_OUT' && booted && !isDemo()) location.replace('/'); });
+  if (gb) err(gb);
   if (new URLSearchParams(location.search).has('error')) { history.replaceState(null, '', '/'); err(L('لم يكتمل الدخول. حاول ثانية.', 'Sign-in did not finish. Try again.')); }
 }
 live(); void tries; void habitForm; void boot();
