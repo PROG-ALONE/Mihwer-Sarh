@@ -1,7 +1,7 @@
 /** عقل المساعد: يحوّل جملة عربية منطوقة أو مكتوبة إلى فعل. يعمل على الجهاز، بلا خادم وبلا ذكاء توليدي. */
 import { digits, parseBuy, parseTask } from './parse.ts';
 import { add, addMonths, dow, today } from './util.ts';
-export interface TaskPlan { t: string; d?: string; at?: string; p: number; note?: string; sub?: string[]; rem?: number; rep?: 'd' | 'w' | 'm' }
+export interface TaskPlan { t: string; d?: string; at?: string; to?: string; u?: string; p: number; note?: string; sub?: string[]; rem?: number; rep?: 'd' | 'w' | 'm' }
 export type Ask = 'day' | 'left' | 'pray' | 'score' | 'streak' | 'goals' | 'subs' | 'buy' | 'plan' | 'help' | 'late';
 export type Intent =
   | { k: 'task'; x: TaskPlan; sure: boolean } | { k: 'buy'; xs: string[] } | { k: 'habit'; t: string; goal: number; unit?: string; days?: number; range?: 'am' | 'noon' | 'pm' }
@@ -53,12 +53,12 @@ export function taskFrom(raw: string, c: Ctx = {}): TaskPlan {
   if (!at) cut('قبل النوم', () => { at = hhmm((c.bed ?? 1380) - 30); });
   cut('كل يوم|يومياً|يوميا', () => { rep = 'd'; }); if (!rep) cut('كل أسبوع|كل اسبوع|أسبوعياً|اسبوعيا', () => { rep = 'w'; }); if (!rep) cut('كل شهر|شهرياً|شهريا', () => { rep = 'm'; });
   if (!rep) { const m = s.match(new RegExp(`${W}كل (?=(?:يوم )?(?:الأحد|الاحد|أحد|احد|الإثنين|الاثنين|اثنين|إثنين|الثلاثاء|ثلاثاء|الأربعاء|الاربعاء|أربعاء|اربعاء|الخميس|خميس|الجمعة|جمعة|السبت|سبت)${Z})`)); if (m) { rep = 'w'; s = s.replace(m[0], '').replace(/(?<=\s)(أحد|احد|إثنين|اثنين|ثلاثاء|أربعاء|اربعاء|خميس|جمعة|سبت)(?=\s|$)/, 'ال$1'); } }
-  s = s.replace(/\s(?:في|على|عند) (?=الساعة|تمام|يوم|غد|اليوم|بكرة|باچر|الأحد|الاحد|الإثنين|الاثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة|السبت)/g, ' ').replace(/\sتمام (?=الساعة)/g, ' ').replace(/\s(مهمة جداً|مهم جداً|ضروري جداً|ضرورية|ضروري|بأهمية عالية)(?=\s|$)/, ' عاجل');
-  const sp = spoken(s), p = parseTask(sp, base); p.d = parseTask(sp.replace(/الساعة \d{1,2}:\d{2}(?: [صم])?/g, ' '), base).d; if (p.d) d = d && at && !p.at ? d : p.d; if (p.at && !at) at = p.at; if (rep && !d) d = base; if (at && !d) d = c.now !== undefined && +at.slice(0, 2) * 60 + +at.slice(3) <= now && base === (c.base || today()) ? add(base, 1) : base;
+  s = s.replace(/\s(?:في|على|عند) (?=الساعة|تمام|يوم|غد|اليوم|بكرة|باچر|الأحد|الاحد|الإثنين|الاثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة|السبت)/g, ' ').replace(/\sتمام (?=الساعة)/g, ' ').replace(/\s(مهمة جداً|مهم جداً|ضروري جداً|بأهمية عالية)(?=\s|$)/, ' عاجل');
+  const sp = spoken(s), p = parseTask(sp, base); p.d = parseTask(sp.replace(/(?:من|from) .{1,14}(?:إلى|الى|حتى|to) (?:الساعة )?\d{1,2}(?::\d{2})?(?: ?[صم])?/g, ' ').replace(/الساعة \d{1,2}:\d{2}(?: [صم])?/g, ' '), base).d; if (p.d) d = d && at && !p.at ? d : p.d; if (p.at && !at) at = p.at; if (rep && !d) d = base; if (at && !d) d = c.now !== undefined && +at.slice(0, 2) * 60 + +at.slice(3) <= now && base === (c.base || today()) ? add(base, 1) : base;
   if (at && !p.d && !rep && d === base && +at.slice(0, 2) * 60 + +at.slice(3) <= now) d = add(base, 1);
   if (rep === 'w' && p.d === undefined && !d) d = base; if (told && at && rem === undefined) rem = 0;
   let t = p.t.replace(/^(?:أن|ان|ب|في|على|و|موعد مع)\s+/, m => (m.startsWith('موعد') ? m : '')).replace(/\s(?:في|على|عند|و|يوم|الساعة)$/, '').trim(); if (told) t = t.replace(/^ب(?=ال|\S{4})/, '');
-  return { t: t || raw.trim(), d, at, p: p.p, ...(note ? { note } : {}), ...(sub?.length ? { sub } : {}), ...(rem !== undefined && at ? { rem } : {}), ...(rep ? { rep } : {}) };
+  return { t: t || raw.trim(), d, at, ...(p.to && at === p.at ? { to: p.to } : {}), ...(p.u ? { u: p.u } : {}), p: p.p, ...(note ? { note } : {}), ...(sub?.length ? { sub } : {}), ...(rem !== undefined && at ? { rem } : {}), ...(rep ? { rep } : {}) };
 }
 const UNIT = 'أكواب|اكواب|كوب|كاسات|صفحات|صفحة|دقيقة|دقائق|دقايق|ساعات|ساعة|خطوة|خطوات|كم|كيلومتر|كيلو|مرات|مرة|لتر|كتب|كتاب|كتابا|كتاباً|سورة|أيام|يوم';
 export const unitOf = (u: string): string => (/^[أا]?كواب$|كاس/.test(u) || u === 'كوب' ? 'كوب' : /صفح/.test(u) ? 'صفحة' : /دق/.test(u) ? 'دقيقة' : /ساع/.test(u) ? 'ساعة' : /خطو/.test(u) ? 'خطوة' : /كيلو|كم/.test(u) ? 'كم' : /مر/.test(u) ? 'مرة' : /كت/.test(u) ? 'كتاب' : /يوم|أيام/.test(u) ? 'يوم' : u);

@@ -1,7 +1,7 @@
 /** أشكال السجلات كما تُخزَّن. الأسماء قصيرة لأنها تتكرر آلاف المرات في السنة. */
 export type Kind = 'task' | 'habit' | 'log' | 'goal' | 'buy' | 'sub' | 'sleep' | 'pray' | 'pref';
 export interface Sub { t: string; x?: number }
-export interface Task { t: string; d?: string; at?: string; p: number; sub?: Sub[]; done?: number; note?: string; rem?: number; rep?: 'd' | 'w' | 'm'; day?: number; goal?: string; step?: string; o: number }
+export interface Task { t: string; d?: string; at?: string; to?: string; u?: string; p: number; sub?: Sub[]; done?: number; note?: string; rem?: number; rep?: 'd' | 'w' | 'm'; day?: number; goal?: string; step?: string; o: number }
 export type DayRule = { k: 'all' } | { k: 'wd'; v: number[] } | { k: 'nw'; n: number } | { k: 'md'; v: number[] } | { k: 'x'; n: number } | { k: 'nm'; n: number } | { k: 'nx'; n: number; x: number } | { k: 'xd'; v: number[]; x: number };
 export interface Habit { t: string; desc?: string; e: string; c: string; type: 'build' | 'quit'; per: 'day' | 'week' | 'month'; goal: number; unit: string; days: DayRule; range: 'any' | 'am' | 'noon' | 'pm'; at?: string; rem?: string[]; msg?: string; memo: boolean; gest: 'done' | 'pad' | 'add'; add: number; chart: 'bar' | 'line'; from: string; to?: string; off?: number; g?: string; sh?: string; o: number }
 /** سجل يوم. h معرّف العادة، أو معرّف هدف رقمي، أو mood لمزاج اليوم */

@@ -1,6 +1,6 @@
 /** المختبر: نمطك، وأرقام مدة تختارها، وتصدير إلى Excel أو PDF أو نسخة كاملة. */
 import { all, exportAll, fileName, isDemo, pref } from './store.ts';
-import { avg, points, prayed, score, sleepLen, sleepOf, tasksOn, habits } from './day.ts';
+import { avg, points, prayed, score, sleepLen, sleepOf, dueOn, habits } from './day.ts';
 import { adopt, morning, rhythmHTML } from './rhythm.ts';
 import { PRAYERS } from './sky.ts';
 import { stats, met } from './habit.ts';
@@ -12,7 +12,7 @@ let len = 30;
 const days = (): string[] => Array.from({ length: len }, (_, i) => add(today(), i - len + 1));
 const pct = (v: number | null): string => (v === null ? '—' : `${Math.round(v * 100)}%`);
 interface R { d: string; s: number | null; p: number; pr: number; sl: number | null; nap: number; t: number; tn: number }
-const rows = (): R[] => days().map(d => ({ d, s: score(d), p: points(d).all, pr: PRAYERS.filter(k => prayed(d)[k]).length, sl: sleepLen(sleepOf(d)), nap: sleepOf(d)?.nap || 0, t: tasksOn(d).filter(x => x.d.done).length, tn: tasksOn(d).length }));
+const rows = (): R[] => days().map(d => ({ d, s: score(d), p: points(d).all, pr: PRAYERS.filter(k => prayed(d)[k]).length, sl: sleepLen(sleepOf(d)), nap: sleepOf(d)?.nap || 0, t: dueOn(d).filter(x => x.d.done).length, tn: dueOn(d).length }));
 const mean = (x: Array<number | null>): number | null => { const y = x.filter((v): v is number => v !== null); return y.length ? y.reduce((a, b) => a + b, 0) / y.length : null; };
 function body(): string {
   const X = rows(), a = X[0].d, z = X[X.length - 1].d, prev = avg(add(a, -len), add(a, -1)), cur = mean(X.map(x => x.s)), sl = mean(X.map(x => x.sl)), mp = Math.max(1, ...X.map(x => x.p)), best = X.reduce((m, x) => (x.p > m.p ? x : m)), step = Math.ceil(len / 60), B = X.filter((_, i) => i % step === step - 1 || len <= 60), wd = Array.from({ length: 7 }, (_, k) => mean(X.filter(x => new Date(x.d + 'T12:00').getDay() === k).map(x => x.s))), top = wd.reduce<number>((m, v, i) => ((v ?? -1) > (wd[m] ?? -1) ? i : m), 0);

@@ -5,7 +5,7 @@ import { canWrite, get, isDemo, onChange, onFull, onLocked, onSync, open, openDe
 import { $, $$, closeAll, ic, sheet, sheetOpen, swipes, toast } from './ui.ts';
 import { add, clamp, getLang, L, setWeekStart, today } from './util.ts';
 import { calSheet, endTour, follow, nowTop, playDay, paintSky, pathDraw, pathHTML, sleepAct, sleepSheet, step, tick, walkTo, type Per } from './path.ts';
-import { quickHint, quickTask, subDone, taskDel, taskSheet, taskTomorrow, tasksHTML } from './tasks.ts';
+import { quickHint, quickTask, setGroup, subDone, taskDel, taskSheet, taskTomorrow, tasksHTML } from './tasks.ts';
 import { habitForm, habitFull, habitNew, habitQuick, habitReset, habitSheet, habitsHTML, habitSkip, orderSheet, ready, setMonth, shiftMonth, statSheet, type HTab } from './habits.ts';
 import { curMonth, goalForm, moveLate, pickMonth, showMonth, stepSheet, tickStep, visionHTML } from './vision.ts';
 import { goalNew, goalPad, goalSlide, goalView } from './goals.ts';
@@ -106,7 +106,7 @@ document.addEventListener('click', e => {
     case 'tick': if (k === 'habit') { const h = get('habit', id); if (h && met(h, reader(id), S.day)) return habitSheet(id, S.day); } return tick(k, id, S.day);
     case 'stop': return walkTo(b, () => (k === 'pray' ? salah(S.day, id) : k === 'deen' ? deenOpen(id, S.day) : k === 'task' ? taskSheet(id) : k === 'habit' ? habitSheet(id, S.day) : sleepSheet(S.day, k === 'bed')));
     case 'pickday': S.day = v; return draw(); case 'wk': S.day = add(S.day, +v); return draw();
-    case 't-done': return taskDone(id); case 't-tom': return taskTomorrow(id); case 't-del': return taskDel(id);
+    case 't-done': return taskDone(id); case 't-sub': return subDone(id, +v); case 'tgr': setGroup(v); return draw(); case 't-tom': return taskTomorrow(id); case 't-del': return taskDel(id);
     case 'h-new': return habitNew(); case 'h-done': { const h = get('habit', id); return h && met(h, reader(id), S.day) ? habitSheet(id, S.day) : habitFull(id, S.day); }
     case 'h-add': { const h = get('habit', id); return h && h.goal > 1 && h.gest === 'pad' ? habitPad(id, S.day) : habitAdd(id, S.day, h?.gest === 'add' ? h.add : 1); }
     case 'h-skip': return habitSkip(id, S.day); case 'h-reset': return habitReset(id, S.day); case 'h-open': return habitSheet(id, today()); case 'h-stat': return statSheet(id); case 'h-order': return orderSheet();
@@ -152,4 +152,4 @@ async function boot(): Promise<void> {
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s) setTimeout(() => void enter(s.user.id, s.user.email || ''), 0); if (ev === 'SIGNED_OUT' && booted && !isDemo()) location.replace('/'); });
   if (new URLSearchParams(location.search).has('error')) { history.replaceState(null, '', '/'); err(L('لم يكتمل الدخول. حاول ثانية.', 'Sign-in did not finish. Try again.')); }
 }
-live(); void tries; void subDone; void habitForm; void boot();
+live(); void tries; void habitForm; void boot();

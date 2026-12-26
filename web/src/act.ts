@@ -14,7 +14,7 @@ export function taskDone(id: string): void {
   if (t.done) { if (patch('task', id, { done: undefined })) mark(t, false); return; }
   if (!patch('task', id, { done: Date.now(), sub: t.sub?.map(s => ({ ...s, x: s.x || Date.now() })) })) return; mark(t, true); vibe();
   // المتكررة: ننشئ الموعد التالي، ونتجاوز ما فات منه
-  if (t.rep && t.d) { let n = t.d; do n = t.rep === 'd' ? add(n, 1) : t.rep === 'w' ? add(n, 7) : addMonths(n, 1, t.day || +t.d.slice(8)); while (n <= today() && n <= t.d); while (n < today()) n = t.rep === 'd' ? add(n, 1) : t.rep === 'w' ? add(n, 7) : addMonths(n, 1, t.day || +t.d.slice(8)); put('task', nid, { ...t, d: n, day: t.day || +t.d.slice(8), done: undefined, goal: undefined, step: undefined, sub: t.sub?.map(s => ({ t: s.t })) }); }
+  if (t.rep && t.d) { let n = t.d; do n = t.rep === 'd' ? add(n, 1) : t.rep === 'w' ? add(n, 7) : addMonths(n, 1, t.day || +t.d.slice(8)); while (n <= today() && n <= t.d); while (n < today()) n = t.rep === 'd' ? add(n, 1) : t.rep === 'w' ? add(n, 7) : addMonths(n, 1, t.day || +t.d.slice(8)); put('task', nid, { ...t, u: undefined, d: n, day: t.day || +t.d.slice(8), done: undefined, goal: undefined, step: undefined, sub: t.sub?.map(s => ({ t: s.t })) }); }
   toast(L('أُنجزت', 'Done'), back); party(was, t.d || '');
 }
 function mark(t: Task, on: boolean): void { const g = t.goal && get('goal', t.goal); if (g && t.step) patch('goal', t.goal!, { steps: g.steps.map(s => (s.i === t.step ? { ...s, x: on ? Date.now() : undefined } : s)) }); }

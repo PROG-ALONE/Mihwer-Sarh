@@ -11,7 +11,7 @@ test('مهمة بالصوت: عنوان ويوم ووقت', () => {
 });
 test('التفاصيل والخطوات والتذكير والتكرار', () => {
   const r = taskFrom('أضف مهمة تجهيز السفر يوم الخميس الساعة 8 مساءً وذكرني قبل ساعة خطواتها الحقائب، الجوازات، الحجز تفاصيلها الرحلة من بغداد', C); assert.equal(r.t, 'تجهيز السفر'); assert.equal(r.d, '2026-12-31'); assert.equal(r.at, '20:00'); assert.equal(r.rem, 60); assert.deepEqual(r.sub, ['الحقائب', 'الجوازات', 'الحجز']); assert.equal(r.note, 'الرحلة من بغداد');
-  const w = taskFrom('ذكرني كل جمعة الساعة 11 صباحاً بزيارة جدي', C); assert.equal(w.rep, 'w'); assert.equal(w.at, '11:00'); assert.equal(w.rem, 0); assert.equal(w.t, 'زيارة جدي'); assert.equal(taskFrom('دفع الإيجار كل شهر', C).rep, 'm'); assert.equal(taskFrom('تسليم التقرير غداً ضروري', C).p, 3);
+  const w = taskFrom('ذكرني كل جمعة الساعة 11 صباحاً بزيارة جدي', C); assert.equal(w.rep, 'w'); assert.equal(w.at, '11:00'); assert.equal(w.rem, 0); assert.equal(w.t, 'زيارة جدي'); assert.equal(taskFrom('دفع الإيجار كل شهر', C).rep, 'm'); assert.equal(taskFrom('تسليم التقرير غداً ضروري', C).p, 2);
 });
 test('ما يريده المستخدم', () => {
   const U = (s: string) => understand(s, C), k = (s: string) => U(s).k; assert.deepEqual(U('ماذا عندي غداً؟'), { k: 'ask', a: 'day', d: '2026-12-26' }); assert.deepEqual(U('متى صلاة المغرب'), { k: 'ask', a: 'pray', p: 'm', d: undefined }); assert.deepEqual(U('ماذا بقي لي اليوم'), { k: 'ask', a: 'left' }); assert.equal((U('كم نسبة إنجازي هذا الأسبوع') as { a: string }).a, 'score'); assert.equal((U('رتب لي يومي') as { a: string }).a, 'plan'); assert.equal((U('كيف أهدافي') as { a: string }).a, 'goals');

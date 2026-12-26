@@ -1,7 +1,7 @@
 /** الصدارة: يظهر الاسم ونسبة اليوم والنقاط وعدد ما أُنجز. لا عناوين ولا عبادات. من لا يشترك لا يظهر. */
 import { rpc } from './cloud.ts';
 import { canWrite, isDemo, memo, pref, setPref } from './store.ts';
-import { habitsOn, points, score, tasksOn } from './day.ts';
+import { habitsOn, points, score, dueOn } from './day.ts';
 import { reader } from './store.ts';
 import { met } from './habit.ts';
 import { add, count, esc, L, num, today } from './util.ts';
@@ -14,7 +14,7 @@ let span: Span = 'day', res: Res | null = null, state: 'idle' | 'load' | 'err' =
 export const onBoard = (f: () => void): void => { redraw = f; };
 export const setSpan = (s: string): void => { span = s as Span; res = null; void loadBoard(); };
 const DEMO: Array<[string, number, number, number, number]> = [['زهراء', 265, 96, 7, 6], ['علي حسين', 240, 91, 8, 4], ['مريم', 205, 88, 5, 5], ['حيدر', 160, 72, 4, 4], ['نور', 120, 64, 3, 3], ['كرار', 85, 51, 2, 3]];
-const mine = (d = today()): Row => { const p = points(d); return { n: 0, name: pref().board || L('أنت', 'You'), pts: p.all, pct: Math.round((score(d) || 0) * 100), tasks: tasksOn(d).filter(x => x.d.done).length, habits: habitsOn(d).filter(h => reader(h.id)(d)?.v && met(h.d, reader(h.id), d)).length, days: 1, me: true }; };
+const mine = (d = today()): Row => { const p = points(d); return { n: 0, name: pref().board || L('أنت', 'You'), pts: p.all, pct: Math.round((score(d) || 0) * 100), tasks: dueOn(d).filter(x => x.d.done).length, habits: habitsOn(d).filter(h => reader(h.id)(d)?.v && met(h.d, reader(h.id), d)).length, days: 1, me: true }; };
 /** مجموع النقاط منذ البداية، ومنه المستوى */
 export const total = (): number => memo('ptall', () => { let s = 0; for (let i = 0, d = today(); i < 365; i++, d = add(d, -1)) s += points(d).all; return s; });
 export const level = (p = total()): { n: number; at: number; next: number } => { const n = Math.floor(Math.sqrt(p / 120)) + 1; return { n, at: 120 * (n - 1) ** 2, next: 120 * n ** 2 }; };
