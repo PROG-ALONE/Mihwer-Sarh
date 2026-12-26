@@ -2,7 +2,9 @@
 import { all, get, log, patch, pref, put, del, reader, snapshot, canWrite, isDemo } from './store.ts';
 import type { Buy, Renew } from './model.ts';
 import { renewed } from './act.ts';
-import { habits, sunOf, taskShare } from './day.ts';
+import { habits, habitsOn, praysOn, sunOf, taskShare } from './day.ts';
+import { prayed } from './rise.ts';
+import { endOf } from './miss.ts';
 import { away, due, met } from './habit.ts';
 import { parseBuy, SECS } from './parse.ts';
 import { pname, PRAYERS } from './sky.ts';
@@ -62,6 +64,13 @@ export function schedule(days = 14, from = new Date()): Rem[] {
   const by = new Map<string, string[]>(); for (const { d: b } of buys()) if (b.rem && !b.x) by.set(b.rem, [...(by.get(b.rem) || []), b.q ? `${b.t} ${b.q}` : b.t]); for (const [r, xs] of by) push(`b:${r}`, toDate(r.slice(0, 10), r.slice(11)), L('وقت التسوق', 'Shopping time'), xs.join('، '), '/#remind');
   for (const { id, d: s } of all('sub')) if (!s.off) for (const k of new Set([s.rem, 0])) push(`s:${id}:${s.next}:${k}`, toDate(add(s.next, -k), s.at), L(`تجديد ${s.t}`, `Renew ${s.t}`), k ? L(`بعد ${daysG(k)}، ${longDay(s.next)}`, `In ${k} days, ${longDay(s.next)}`) : L('يتجدد اليوم', 'Renews today'), '/#remind');
   if (p.pray !== false && p.prayRem) for (let i = 0; i < Math.min(days, 10); i++) { const x = add(t, i), s = sunOf(x); for (const k of PRAYERS) push(`p:${x}:${k}`, new Date(toDate(x, '00:00').getTime() + s[k] * 6e4), pname(k, dow(x) === 5), L(`حان وقت الصلاة، ${t12(fromMins(s[k]))}`, `Prayer time, ${t12(fromMins(s[k]))}`), '/'); }
+  // ما فات: يُجدول الآن ويسقط تلقائياً حين يُنجز، لأن القائمة تُرسل من جديد مع كل تغيير. ثلاثة أيام فقط حتى لا نلح على من غاب
+  const on = (k: string): boolean => p.miss?.[k] !== false, at = (d: string, m: number): Date => new Date(toDate(d, '00:00').getTime() + m * 6e4);
+  if (p.pray !== false && on('pray')) for (let i = 0; i < 3; i++) { const x = add(t, i); if (!praysOn(x)) continue; for (const k of PRAYERS) if (!prayed(x)[k]) { const n = pname(k, dow(x) === 5); push(`mp:${x}:${k}`, at(x, k === 'i' ? Math.min(1410, sunOf(x).i + 100) : endOf(x, k) - 20), k === 'i' ? L(`لم تُسجّل صلاة ${n}`, `${n} not logged`) : L(`يكاد يخرج وقت ${n}`, `${n} time is ending`), k === 'i' ? L('صلّها قبل نومك، ثم الوتر.', 'Pray it before you sleep.') : L('بقي نحو 20 دقيقة. إن كنت صليت فسجّلها.', 'About 20 minutes left. If you prayed, log it.'), '/'); } }
+  if (on('task')) for (const { id, d } of all('task')) if (d.d && d.at && !d.done && taskShare(d) < 1 && diff(t, d.d) < 3) push(`mt:${id}:${d.d}${d.at}`, new Date(toDate(d.d, d.at).getTime() + 45 * 6e4), L(`فاتك: ${d.t}`, `Missed: ${d.t}`), L(`كان موعدها ${t12(d.at)}. أنجزها أو انقلها إلى الغد.`, `It was due ${t12(d.at)}. Do it or move it to tomorrow.`), '/#tasks');
+  if (on('habit')) for (let i = 0; i < 3; i++) { const x = add(t, i); if (away(x)) continue; for (const { id, d: h } of habitsOn(x)) if (h.at && h.type === 'build' && !met(h, reader(id), x) && !log(id, x)?.skip) push(`mh:${id}:${x}:${h.at}`, new Date(toDate(x, h.at).getTime() + 60 * 6e4), L(`فاتتك: ${h.e} ${h.t}`, `Missed: ${h.e} ${h.t}`), L('ما زال في اليوم متسع.', 'There is still time today.'), '/#habits'); }
+  if (on('sub')) for (const { id, d: s } of all('sub')) if (!s.off) push(`ms:${id}:${s.next}`, toDate(add(s.next, 1), s.at), L(`مضى موعد تجديد ${s.t}`, `${s.t} renewal passed`), L('هل جددته؟ حدّثه حتى أذكّرك بالموعد القادم.', 'Renewed it? Update it for the next reminder.'), '/#remind');
+  if (on('buy')) { const B = buys().filter(b => !b.d.x), old = B.filter(b => b.d.rem || (b.d.o > 1e12 && b.d.o < Date.now() - 864e5)), last = B.map(b => b.d.rem?.slice(0, 10) || '').sort().pop() || ''; if (old.length) for (const i of [1, 4]) { const x = add(last > t ? last : t, i); push(`mb:${x}`, toDate(x, '17:00'), L('مشتريات لم تُشترَ بعد', 'Still on your shopping list'), B.slice(0, 6).map(b => b.d.t).join('، '), '/#remind'); } }
   if (p.bedRem) for (let i = 0; i < days; i++) { const x = add(t, i), b = p.bed || '23:00', m = mins(b) - 30, at = new Date(toDate(mins(b) < 720 ? add(x, 1) : x, '00:00').getTime() + m * 6e4); push(`z:${x}`, at, L('اقترب وقت نومك', 'Bedtime soon'), L(`نومك ${t12(b)}`, `Bedtime ${t12(b)}`), '/'); }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 380);
 }

@@ -2,7 +2,8 @@
 import { all, get, patch, pref, put, reader, snapshot } from './store.ts';
 import type { Habit } from './model.ts';
 import { best, split, understand, type Ctx, type Intent, type TaskPlan } from './assist.ts';
-import { habitAdd, habitFull, pray, taskDone } from './act.ts';
+import { habitAdd, habitFull, taskDone } from './act.ts';
+import { pray } from './worship.ts';
 import { avg, habits, habitsOn, late, score, stops, sunOf, tasksOn } from './day.ts';
 import { met, stats } from './habit.ts';
 import { goalAmount, goalRate, goals, pace } from './goals.ts';

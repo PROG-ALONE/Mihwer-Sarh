@@ -4,7 +4,7 @@ import { hasGoogle, installed, platform, rpc, sb, type Me } from './cloud.ts';
 import { canWrite, get, isDemo, onChange, onFull, onLocked, onSync, open, openDemo, pref, reader, setPref, setWrite, state, sync } from './store.ts';
 import { $, $$, closeAll, ic, sheet, sheetOpen, swipes, toast } from './ui.ts';
 import { add, clamp, getLang, L, setWeekStart, today } from './util.ts';
-import { calSheet, endTour, follow, looseSheet, nowTop, playDay, paintSky, pathDraw, pathHTML, prayerSheet, sleepSheet, step, tick, walkTo, type Per } from './path.ts';
+import { calSheet, endTour, follow, nowTop, playDay, paintSky, pathDraw, pathHTML, sleepAct, sleepSheet, step, tick, walkTo, type Per } from './path.ts';
 import { quickHint, quickTask, subDone, taskDel, taskSheet, taskTomorrow, tasksHTML } from './tasks.ts';
 import { habitForm, habitFull, habitNew, habitQuick, habitReset, habitSheet, habitsHTML, habitSkip, orderSheet, ready, setMonth, shiftMonth, statSheet, type HTab } from './habits.ts';
 import { curMonth, goalForm, moveLate, pickMonth, showMonth, stepSheet, tickStep, visionHTML } from './vision.ts';
@@ -25,9 +25,11 @@ import { put } from './store.ts';
 
 import { showScene } from './scene.ts';
 import { play } from './sound.ts';
+import { forgetCounts, live } from './live.ts';
 import { snd } from './ui.ts';
 import { deenOpen } from './deen.ts';
-import { askMorning } from './rhythm.ts';
+import { missSheet } from './miss.ts';
+import { riseNews, salah, worship } from './worship.ts';
 import { boardHTML, joinBoard, leaveBoard, loadBoard, onBoard, ptsSheet, pushSoon, setSpan } from './board.ts';
 import { guide, hasGuide } from './guide.ts';
 import { bindInstall } from './account.ts';
@@ -60,7 +62,7 @@ function badge(): void { const n = navigator as Navigator & { setAppBadge?: (n: 
 /** لا نعيد الرسم والمستخدم يسحب شريطاً أو فتح أزراره */
 let hold = 0;
 const redraw = (): void => { clearTimeout(hold); if ($('.bar.drag,.bar.open')) { hold = window.setTimeout(redraw, 400); return; } cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); };
-function go(t: Tab, top = true): void { closeHold(); if (S.tab !== t) { play('nav', TABS.findIndex(x => x[0] === t)); if (t === 'board') void loadBoard(); if (t === 'vision') { S.year = +today().slice(0, 4); pickMonth(+today().slice(5, 7) - 1); } setMonth(S.day); S.tab = t; history.replaceState(null, '', t === 'path' ? '/' : '/#' + t); } draw(); if (top) scrollTo(0, 0); $('#v')!.classList.remove('in'); void $('#v')!.offsetWidth; $('#v')!.classList.add('in'); }
+function go(t: Tab, top = true): void { closeHold(); if (S.tab !== t) { forgetCounts(); play('nav', TABS.findIndex(x => x[0] === t)); if (t === 'board') void loadBoard(); if (t === 'vision') { S.year = +today().slice(0, 4); pickMonth(+today().slice(5, 7) - 1); } setMonth(S.day); S.tab = t; history.replaceState(null, '', t === 'path' ? '/' : '/#' + t); } draw(); if (top) scrollTo(0, 0); $('#v')!.classList.remove('in'); void $('#v')!.offsetWidth; $('#v')!.classList.add('in'); }
 function toNow(): void { if (S.per !== 'day' || S.day !== today()) return; const y = nowTop(); if (y !== null && y > innerHeight * 0.78) scrollTo({ top: y - innerHeight * 0.55, behavior: 'smooth' }); }
 const hint = (i: HTMLInputElement): void => { const h = $('.qh'); if (h) h.innerHTML = quickHint(i.value, S.day); };
 
@@ -81,7 +83,7 @@ function openHold(): void { if ($('#hold')) return; held = true; play('open'); t
 function holdFab(): void { const f = $('#fab')!; let t = 0; f.addEventListener('pointerdown', () => { held = false; clearTimeout(t); t = window.setTimeout(openHold, 420); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) f.addEventListener(k, () => clearTimeout(t)); f.addEventListener('contextmenu', e => { e.preventDefault(); openHold(); }); f.addEventListener('keydown', e => { if (e.key === 'ArrowUp' || e.key === 'ContextMenu') { e.preventDefault(); openHold(); } }); }
 document.addEventListener('pointerdown', e => { if (!(e.target as Element).closest('#hold,#fab')) closeHold(); }); addEventListener('keydown', e => { if (e.key === 'Escape' && $('#hold')) { closeHold(); $('#fab')?.focus(); } });
 const write = (): void => { if (S.tab === 'habits') habitNew(); else if (S.tab === 'vision') goalNew(S.year); else if (S.tab === 'remind') { if (S.rtab === 'sub') subSheet(null); else $<HTMLInputElement>('.quick input')?.focus(); } else if (S.tab === 'tasks') taskSheet(null, { d: S.day }); else addMenu(); };
-function startApp(): void { closeAll(); setWeekStart(pref().ws ?? 6); const h = location.hash.slice(1); if (h === 'remind' || TABS.some(t => t[0] === h)) S.tab = h as Tab; if (S.tab === 'board') void loadBoard(); shell(); go(S.tab); forget(); watchStars(+today().slice(0, 4)); if (!isDemo() && !pref().city && !habits(true).length && !habits().length && canWrite()) welcome(); else if (!sarhLink(() => void refresh())) { pendingJoin(); if (!isDemo() && !sheetOpen() && canWrite()) askMorning(); } setNick(me?.name || ''); }
+function startApp(): void { closeAll(); setWeekStart(pref().ws ?? 6); const h = location.hash.slice(1); if (h === 'remind' || TABS.some(t => t[0] === h)) S.tab = h as Tab; if (S.tab === 'board') void loadBoard(); shell(); go(S.tab); forget(); watchStars(+today().slice(0, 4)); if (!isDemo() && !pref().city && !habits(true).length && !habits().length && canWrite()) welcome(); else if (!sarhLink(() => void refresh())) { pendingJoin(); if (!isDemo() && !sheetOpen() && canWrite()) riseNews(); } setNick(me?.name || ''); }
 
 /* ---------- أول مرة ---------- */
 function welcome(): void {
@@ -96,13 +98,13 @@ document.addEventListener('click', e => {
   if (auth(a)) return; if (!['tab', 'tick', 't-done', 'h-done', 'h-add', 'v-tick', 'b-got', 'chat', 'day'].includes(a)) play('tap'); b.closest('.bar.open')?.classList.remove('open');
   switch (a) {
     case 'tab': return S.tab === v ? (scrollTo({ top: 0, behavior: 'smooth' }), v === 'path' && ((S.day = today()), (S.per = 'day'), draw(), toNow())) as unknown as void : go(v as Tab);
-    case 'settings': return settings(me, mail); case 'chat': if (held) { held = false; return; } closeHold(); if (!localStorage.getItem('mh_held')) { localStorage.setItem('mh_held', '1'); toast(L('اضغط «رفيق» مطولاً لتضيف بالصوت أو بالكتابة', 'Hold “Rafiq” to add by voice or text')); } return chat(false, '', write); case 'h-voice': closeHold(); return chat(true, '', write); case 'h-text': closeHold(); return write(); case 'guide': return guide(); case 'pts': return ptsSheet(); case 'cal': return calSheet(p => { S.per = p; draw(); scrollTo(0, 0); }, () => { S.day = today(); draw(); toNow(); }, S.day); case 'loose': return looseSheet(S.day, (x, y) => (x === 'task' ? taskSheet(y) : habitSheet(y, S.day)));
+    case 'settings': return settings(me, mail); case 'chat': if (held) { held = false; return; } closeHold(); if (!localStorage.getItem('mh_held')) { localStorage.setItem('mh_held', '1'); toast(L('اضغط «رفيق» مطولاً لتضيف بالصوت أو بالكتابة', 'Hold “Rafiq” to add by voice or text')); } return chat(false, '', write); case 'h-voice': closeHold(); return chat(true, '', write); case 'h-text': closeHold(); return write(); case 'guide': return guide(); case 'pts': return ptsSheet(); case 'cal': return calSheet(p => { S.per = p; draw(); scrollTo(0, 0); }, () => { S.day = today(); draw(); toNow(); }, S.day); case 'worship': return worship(); case 'miss': return missSheet((x, y) => { if (x === 'pray') salah(today(), y); else if (x === 'task') taskSheet(y); else if (x === 'habit') habitSheet(y, today()); else { S.rtab = x as RTab; go('remind'); } }); case 'sc-n': case 'sc-ok': return sleepAct(a, v, S.day);
     case 'todo': if (b.dataset.r) S.rtab = b.dataset.r as RTab; return S.tab === v ? draw() : go(v as Tab); case 'bd-span': return setSpan(v); case 'bd-re': return void loadBoard(); case 'bd-join': return joinBoard(); case 'bd-out': return void leaveBoard();
     case 'tg-new': return newCircle(); case 'tg-join': return joinSheet(); case 'tg-inv': return void invite(b.dataset.c!); case 'tg-set': return circleSet(b.dataset.c!); case 'tg-add': return addShared(b.dataset.c!); case 'tg-take': return takeHabit(b.dataset.c!, id); case 'tg-ch': return void cheer(b.dataset.c!, id, v); case 'leave': location.replace('/'); return;
     case 'tour': return playDay(); case 'place': return citySheet(() => draw()); case 'per': endTour(); S.per = v as Per; draw(); scrollTo(0, 0); return toNow(); case 'mv': endTour(); S.day = step(S.per, S.day, +v); return draw(); case 'now': S.day = today(); draw(); return toNow();
     case 'day': S.day = v; S.per = 'day'; draw(); return scrollTo(0, 0); case 'month': S.day = v; S.per = 'month'; draw(); return scrollTo(0, 0);
     case 'tick': if (k === 'habit') { const h = get('habit', id); if (h && met(h, reader(id), S.day)) return habitSheet(id, S.day); } return tick(k, id, S.day);
-    case 'stop': return walkTo(b, () => (k === 'pray' ? prayerSheet(S.day) : k === 'deen' ? deenOpen(id, S.day) : k === 'task' ? taskSheet(id) : k === 'habit' ? habitSheet(id, S.day) : sleepSheet(S.day, k === 'bed')));
+    case 'stop': return walkTo(b, () => (k === 'pray' ? salah(S.day, id) : k === 'deen' ? deenOpen(id, S.day) : k === 'task' ? taskSheet(id) : k === 'habit' ? habitSheet(id, S.day) : sleepSheet(S.day, k === 'bed')));
     case 'pickday': S.day = v; return draw(); case 'wk': S.day = add(S.day, +v); return draw();
     case 't-done': return taskDone(id); case 't-tom': return taskTomorrow(id); case 't-del': return taskDel(id);
     case 'h-new': return habitNew(); case 'h-done': { const h = get('habit', id); return h && met(h, reader(id), S.day) ? habitSheet(id, S.day) : habitFull(id, S.day); }
@@ -124,7 +126,7 @@ onChange(() => { if (!booted) return; redraw(); clearTimeout(wT); wT = window.se
 onLocked(() => paywall(me)); onFull(() => toast(L('ذاكرة الجهاز ممتلئة. بياناتك في حسابك، احذف ما لا تحتاجه من المتصفح.', 'Device storage is full.')));
 /** كل دقيقة: السماء والماشي، ومنتصف الليل ينقلك إلى اليوم الجديد */
 setInterval(() => { if (!booted || document.hidden) return; const t = today(); if (t !== S.live) { if (S.day === S.live) S.day = t; S.live = t; redraw(); } else if (S.tab === 'path' && !sheetOpen() && !$('.walker.go')) redraw(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!booted || document.hidden) return; const t = today(); if (t !== S.live) { if (S.day === S.live) S.day = t; S.live = t; } redraw(); if (!isDemo()) { void refresh(); void sync(); if (!sheetOpen() && canWrite()) askMorning(); } });
+document.addEventListener('visibilitychange', () => { if (!booted || document.hidden) return; const t = today(); if (t !== S.live) { if (S.day === S.live) S.day = t; S.live = t; } redraw(); if (!isDemo()) { void refresh(); void sync(); if (!sheetOpen() && canWrite()) riseNews(); } });
 
 /* ---------- الدخول ---------- */
 let tries = 0;
@@ -150,4 +152,4 @@ async function boot(): Promise<void> {
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s) setTimeout(() => void enter(s.user.id, s.user.email || ''), 0); if (ev === 'SIGNED_OUT' && booted && !isDemo()) location.replace('/'); });
   if (new URLSearchParams(location.search).has('error')) { history.replaceState(null, '', '/'); err(L('لم يكتمل الدخول. حاول ثانية.', 'Sign-in did not finish. Try again.')); }
 }
-void tries; void subDone; void habitForm; void boot();
+live(); void tries; void subDone; void habitForm; void boot();
