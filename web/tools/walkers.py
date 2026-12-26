@@ -4,6 +4,8 @@ import bpy, math, sys, os
 from mathutils import Vector, Matrix
 OUT=sys.argv[1]; ONLY=sys.argv[2] if len(sys.argv)>2 else ''; FR=[int(x) for x in sys.argv[3].split(',')] if len(sys.argv)>3 else range(12)
 W,H=240,300
+# BACK=1: من خلفه وهو يمشي نحو الأفق
+BACK=Matrix.Rotation(math.radians(106),4,'Z') if os.environ.get('BACK') else Matrix()
 # الاسم: الطول، نسبة الرأس، اللباس، غطاء الرأس، لحية/شيب، عصا
 V={'m-kid':(.72,1.42,'shirt','hair',0,0),'m-teen':(.9,1.14,'shirt','hair',0,0),'m-adult-a':(1,1,'shirt','hair',1,0),'m-adult-b':(1,1,'thobe','shemagh',1,0),'m-kid-b':(.72,1.42,'thobe','cap',0,0),'m-elder':(.95,1.02,'thobe','shemagh',2,1),
    'f-kid':(.71,1.42,'dress','hijab',0,0),'f-teen':(.88,1.14,'dress','hijab',0,0),'f-adult-a':(.95,1.02,'dress','hijab',0,0),'f-adult-b':(.95,1.02,'abaya','hijab',0,0),'f-elder':(.9,1.04,'abaya','hijab',0,1)}
@@ -157,7 +159,7 @@ for name in V:
     for fr in FR:
         for o in objs: bpy.data.objects.remove(o,do_unlink=True)
         objs.clear(); build(name,fr); s=V[name][0]
-        for o in objs: o.matrix_world=Matrix.Scale(s,4)@o.matrix_world
-        S.cycles.samples=40; S.cycles.use_denoising=True; S.render.filepath=f'{OUT}/{name}_{fr:02d}.png'; bpy.ops.render.render(write_still=True)
+        for o in objs: o.matrix_world=BACK@Matrix.Scale(s,4)@o.matrix_world
+        S.cycles.samples=24; S.cycles.use_denoising=True; S.render.filepath=f'{OUT}/{name}_{fr:02d}.png'; bpy.ops.render.render(write_still=True)
         for o in objs: o.data.materials[0]=F.get(o.data['m'],FB)
         S.cycles.samples=12; S.cycles.use_denoising=False; S.render.filepath=f'{OUT}/{name}_{fr:02d}_m.png'; bpy.ops.render.render(write_still=True)

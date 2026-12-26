@@ -50,3 +50,8 @@ export function rise(): Rise {
 }
 export const shown = (k: Lv, d: string): boolean => { if (pref().pray === false || off(k)) return false; const o = rise().open[k]; return (!!o && d >= o) || did(k, d) || (k === 'dhk' && !!(prayed(d).am || prayed(d).pm)); };
 export const counted = (k: Lv, d: string): boolean => { if (pref().pray === false || off(k)) return false; const c = rise().count[k]; return !!c && d >= c && !(prayed(d).ex && k !== 'dhk' && k !== 'sl'); };
+
+/* ---------- الوضوء ---------- */
+/** w+الصلاة: 1 توضأ لها، 2 كان على وضوء. wx: وضوء في غير وقت صلاة. نقاط تشجيع فقط، لا تدخل في نسبة اليوم */
+export const wudu = (d: string): number => { const x = prayed(d); return PRAYERS.filter(k => x['w' + k] === 1).length + (x.wx || 0); };
+export const wuduPts = (d: string): number => { const x = prayed(d); return PRAYERS.reduce((s, k) => s + (x['w' + k] === 1 ? 3 : x['w' + k] === 2 ? 2 : 0), 0) + Math.min(5, x.wx || 0) * 3; };

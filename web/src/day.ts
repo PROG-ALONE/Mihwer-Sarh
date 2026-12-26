@@ -5,7 +5,7 @@ import { dayRate, due, met, must, ratio, useVac } from './habit.ts';
 useVac(() => pref().vac || []);
 import { add, fromMins, hm, L, mins, today, ymd } from './util.ts';
 import { PRAYERS, pname, sun, type Sun } from './sky.ts';
-import { counted, fard, prayed, raw, rise, shown, since } from './rise.ts';
+import { counted, fard, prayed, raw, rise, shown, since, wuduPts } from './rise.ts';
 export { prayed };
 export type TK = { id: string; d: Task }; export type HB = { id: string; d: Habit };
 export const sunOf = (d: string): Sun => memo('sun:' + d, () => sun(pref(), d));
@@ -33,9 +33,9 @@ export const deenOn = (k: string): boolean => pref().pray !== false && pref().de
 /** الثلث الأخير من الليل: من المغرب إلى الفجر التالي */
 export const nightOf = (d: string): { last: number; fajr: number } => { const s = sunOf(d), f = sunOf(add(d, 1)).f, len = 1440 - s.m + f; return { last: s.m + (len * 2) / 3, fajr: f }; };
 const EXTRA: Record<string, number> = { am: 5, pm: 5, sl: 5, duha: 10, qiyam: 15, shaf: 5, witr: 10 };
-export interface Pts { all: number; tasks: number; habits: number; pray: number; more: number; full: boolean }
-/** نقاط اليوم: مهمة 10 والعاجلة 15، عادة 10، صلاة 10، نافلة وذكر 5 إلى 15، تسجيل النوم 5، ويوم كامل 30 */
-export function points(d: string): Pts { return memo('pt:' + d, () => { let t = 0, h = 0; for (const x of dueOn(d)) if (x.d.done) t += x.d.p === 3 ? 15 : 10; for (const x of habits()) { const v = reader(x.id); if (v(d)?.skip) continue; if (due(x.d, v, d) || v(d)?.v) { const r = met(x.d, v, d) && v(d) ? 1 : x.d.type === 'quit' ? 0 : Math.min(1, ratio(x.d, v, d)); h += Math.floor(10 * r); } } const x = prayed(d), p = PRAYERS.filter(k => x[k]).length * 10, m = Object.entries(EXTRA).reduce((s, [k, n]) => s + (x[k] ? n : 0), 0) + raw(d).v + (sleepLen(sleepOf(d)) ? 5 : 0), full = score(d) === 1; t = Math.min(t, 150); h = Math.min(h, 100); return { all: t + h + p + m + (full ? 30 : 0), tasks: t, habits: h, pray: p, more: m, full }; }); }
+export interface Pts { all: number; tasks: number; habits: number; pray: number; more: number; wudu: number; full: boolean }
+/** نقاط اليوم: مهمة 10 والعاجلة 15، عادة 10، صلاة 10، نافلة وذكر 5 إلى 15، الوضوء 3، تسجيل النوم 5، ويوم كامل 30 */
+export function points(d: string): Pts { return memo('pt:' + d, () => { let t = 0, h = 0; for (const x of dueOn(d)) if (x.d.done) t += x.d.p === 3 ? 15 : 10; for (const x of habits()) { const v = reader(x.id); if (v(d)?.skip) continue; if (due(x.d, v, d) || v(d)?.v) { const r = met(x.d, v, d) && v(d) ? 1 : x.d.type === 'quit' ? 0 : Math.min(1, ratio(x.d, v, d)); h += Math.floor(10 * r); } } const x = prayed(d), p = PRAYERS.filter(k => x[k]).length * 10, m = Object.entries(EXTRA).reduce((s, [k, n]) => s + (x[k] ? n : 0), 0) + raw(d).v + (sleepLen(sleepOf(d)) ? 5 : 0), full = score(d) === 1; t = Math.min(t, 150); h = Math.min(h, 100); const w = wuduPts(d); return { all: t + h + p + m + w + (full ? 30 : 0), tasks: t, habits: h, pray: p, more: m, wudu: w, full }; }); }
 export interface Stop { au?: boolean; to?: string; soft?: boolean; k: 'deen' | 'wake' | 'pray' | 'task' | 'habit' | 'bed'; id: string; m: number; t: string; time: string; done: boolean; e: string; c: string; r: number }
 /** وقت مقترح لما لا وقت له: أوسع فراغ في نافذته من اليوم. الناتج ثابت ما دام اليوم لم يتغير */
 const WIN = { any: [0, 1260], am: [0, 690], noon: [735, 990], pm: [1020, 1290] } as const;

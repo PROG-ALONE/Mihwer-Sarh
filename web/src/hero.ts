@@ -1,5 +1,5 @@
 /** من يمشي على المسار: لقطات ثلاثية الأبعاد من Blender (tools/walkers.py)، ولون الثوب والبشرة يُضافان هنا. اللباس محتشم دائماً. */
-export interface Who { g: 'm' | 'f'; y?: number; sk?: number; col?: string; fit?: 'a' | 'b' }
+export interface Who { g: 'm' | 'f'; y?: number; sk?: number; col?: string; fit?: 'a' | 'b'; /** من خلفه، يمشي نحو الأفق */ bk?: boolean }
 export interface Pose { ph: number; sp: number; dir: number; cheer: number; night: number; t: number }
 export const SKINS = ['#F6D3B8', '#E6B48E', '#C68A5E', '#8D5A3A'];
 export const CLOTH = ['#2FA7A0', '#4C7FC4', '#8A5CB8', '#C9566B', '#D98A2B', '#4E8B57', '#EFEBE1', '#23262E'];
@@ -9,7 +9,7 @@ export const stageOf = (a: number): Stage => (a < 13 ? 'kid' : a < 18 ? 'teen' :
 /** لون الثوب إن لم يختر: الدشداشة بيضاء والعباءة سوداء */
 export const colOf = (w: Who): string => w.col || (robe(w) ? CLOTH[w.g === 'f' ? 7 : 6] : CLOTH[w.g === 'f' ? 2 : 1]);
 export const robe = (w: Who): boolean => { const s = stageOf(ageOf(w)); return s === 'elder' || (w.fit === 'b' && (s === 'adult' || (s === 'kid' && w.g === 'm'))); };
-export const nameOf = (w: Who): string => { const s = stageOf(ageOf(w)); return `${w.g}-${s === 'adult' ? `adult-${w.fit === 'b' ? 'b' : 'a'}` : s === 'kid' && w.g === 'm' && w.fit === 'b' ? 'kid-b' : s}`; };
+export const nameOf = (w: Who): string => { const s = stageOf(ageOf(w)); return `${w.g}-${s === 'adult' ? `adult-${w.fit === 'b' ? 'b' : 'a'}` : s === 'kid' && w.g === 'm' && w.fit === 'b' ? 'kid-b' : s}${w.bk ? '-k' : ''}`; };
 const FW = 200, FH = 250, N = 12, FOOT = 0.948, UNIT = 0.8;
 interface Sheet { day: HTMLCanvasElement; dark: HTMLCanvasElement }
 const got = new Map<string, Sheet | Promise<void>>();
