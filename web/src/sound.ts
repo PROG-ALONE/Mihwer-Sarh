@@ -1,9 +1,12 @@
 /** أصوات محور: نغمات خشبية ناعمة تُولَّد على الجهاز، خافتة وقصيرة. تُطفأ من الإعدادات. */
 import { pref } from './store.ts';
 export type Snd = 'tap' | 'nav' | 'open' | 'close' | 'tick' | 'pop' | 'add' | 'done' | 'day' | 'rec' | 'recoff' | 'star' | 'err';
-let ax: AudioContext | null = null, out: GainNode | null = null, last = 0;
+let tape: MediaStreamAudioDestinationNode | null = null;
+/** مسار الصوت نفسه لتسجيل القصة فيديو */
+export const soundTrack = (): MediaStreamTrack[] => { if (pref().snd === false || !dev()) return []; tape ??= ax!.createMediaStreamDestination(); lpf?.connect(tape); return tape.stream.getAudioTracks(); };
+let lpf: BiquadFilterNode | null = null, ax: AudioContext | null = null, out: GainNode | null = null, last = 0;
 function dev(): AudioContext | null {
-  if (ax) return ax; try { ax = new AudioContext(); } catch { return null; } out = ax.createGain(); out.gain.value = 0.55; const lp = ax.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; const d = ax.createDelay(0.5), fb = ax.createGain(), wet = ax.createGain(); d.delayTime.value = 0.11; fb.gain.value = 0.24; wet.gain.value = 0.2; out.connect(lp).connect(ax.destination); lp.connect(d); d.connect(fb).connect(d); d.connect(wet).connect(ax.destination); return ax;
+  if (ax) return ax; try { ax = new AudioContext(); } catch { return null; } out = ax.createGain(); out.gain.value = 0.55; const lp = ax.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; const d = ax.createDelay(0.5), fb = ax.createGain(), wet = ax.createGain(); d.delayTime.value = 0.11; fb.gain.value = 0.24; wet.gain.value = 0.2; out.connect(lp).connect(ax.destination); lpf = lp; lp.connect(d); d.connect(fb).connect(d); d.connect(wet).connect(ax.destination); return ax;
 }
 /** ضربة كاليمبا: أساس مع توافقي سريع الخفوت */
 function note(f: number, at: number, v: number, len = 0.42): void { const a = ax!, t = a.currentTime + at; for (const [m, g, l] of [[1, 1, len], [2.01, 0.22, len * 0.5], [5.4, 0.1, 0.06]]) { const o = a.createOscillator(), k = a.createGain(); o.type = 'sine'; o.frequency.value = f * m; k.gain.setValueAtTime(0, t); k.gain.linearRampToValueAtTime(v * g, t + 0.006); k.gain.exponentialRampToValueAtTime(0.0006, t + l); o.connect(k).connect(out!); o.start(t); o.stop(t + l + 0.03); } }
