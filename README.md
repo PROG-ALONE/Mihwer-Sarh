@@ -4,7 +4,7 @@
 
 يومك طريق، ومهامك وعاداتك وصلاتك محطات عليه. من منصة صَرح.
 
-**الموقع:** https://mihwer-sarh.vercel.app · **بلا حساب:** https://mihwer-sarh.vercel.app/#demo
+**الموقع:** https://almihwar.vercel.app · **بلا حساب:** https://almihwar.vercel.app/#demo
 
 | القسم | ماذا يفعل |
 |---|---|

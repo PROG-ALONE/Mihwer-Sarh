@@ -16,7 +16,7 @@ export const chips = (a: string, xs: Array<[string, string]>, cur: string, cls =
 
 /* ---------- لوحات ---------- */
 type Act = (a: string, el: HTMLElement, ev: Event) => void;
-interface Sheet { el: HTMLElement; close: () => void; render: (h: string) => void }
+export interface Sheet { el: HTMLElement; close: () => void; render: (h: string) => void }
 const stack: Array<Sheet & { back: Element | null }> = [];
 export const sheetOpen = (): boolean => stack.length > 0;
 export const closeAll = (): void => { while (stack.length) stack[stack.length - 1].close(); };
@@ -28,10 +28,10 @@ export function sheet(o: { title: string; html: string; on?: Act; full?: boolean
   el.addEventListener('click', ev => { const t = ev.target as Element; if (t.closest('[data-x]')) return s.close(); const b = t.closest<HTMLElement>('[data-a]'); if (b) o.on?.(b.dataset.a!, b, ev); });
   if (o.input) { el.addEventListener('input', o.input); el.addEventListener('change', o.input); }
   // سحب المقبض للأسفل يغلق اللوحة
-  const hd = $('header', el)!, box = $('section', el)!; let y0 = 0, dy = 0, on = false; if (!o.full) { hd.addEventListener('pointerdown', e => { if ((e.target as Element).closest('button')) return; on = true; y0 = e.clientY; dy = 0; hd.setPointerCapture(e.pointerId); }); hd.addEventListener('pointermove', e => { if (!on) return; dy = Math.max(0, e.clientY - y0); box.style.transform = `translateY(${dy}px)`; }); const up = (): void => { if (!on) return; on = false; box.style.transform = ''; if (dy > 90) s.close(); }; hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up); }
+  const hd = $('header', el)!, box = $('section', el)!; let y0 = 0, dy = 0, on = false; if (!o.full) { hd.addEventListener('pointerdown', e => { if ((e.target as Element).closest('button')) return; on = true; y0 = e.clientY; dy = 0; hd.setPointerCapture(e.pointerId); }); hd.addEventListener('pointermove', e => { if (!on) return; dy = Math.max(0, e.clientY - y0); box.style.transform = `translateY(${dy}px)`; }); const up = (): void => { if (!on) return; on = false; box.style.transform = ''; if (dy > 90 && !el.classList.contains('must')) s.close(); }; hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up); }
   requestAnimationFrame(() => { el.classList.add('in'); box.focus({ preventScroll: true }); }); return s;
 }
-addEventListener('keydown', e => { const s = stack[stack.length - 1]; if (!s) return; if (e.key === 'Escape') { e.preventDefault(); s.close(); } if (e.key === 'Tab') { const f = $$<HTMLElement>('button:not([hidden]):not(:disabled),input,select,textarea,a[href]', s.el).filter(x => x.offsetParent); if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === $('section', s.el))) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } } });
+addEventListener('keydown', e => { const s = stack[stack.length - 1]; if (!s) return; if (e.key === 'Escape') { e.preventDefault(); if (!s.el.classList.contains('must')) s.close(); } if (e.key === 'Tab') { const f = $$<HTMLElement>('button:not([hidden]):not(:disabled),input,select,textarea,a[href]', s.el).filter(x => x.offsetParent); if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === $('section', s.el))) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } } });
 /** سؤال تأكيد يعيد وعداً */
 export const ask = (title: string, body: string, yes: string, bad = false): Promise<boolean> => new Promise(res => { let v = false; const s = sheet({ title, cls: 'ask', html: `<p>${body}</p><div class="row2"><button type="button" class="btn ghost" data-x>${L('إلغاء', 'Cancel')}</button><button type="button" class="btn ${bad ? 'bad' : ''}" data-a="yes">${yes}</button></div>`, on: () => { v = true; s.close(); }, closed: () => res(v) }); });
 let tT = 0;
