@@ -21,7 +21,7 @@ const pct = (v: number | null): string => (v === null ? '' : `${Math.round(v * 1
 /* ---------- السماء ---------- */
 export function skyHTML(d: string): string {
   const s = sunOf(d), n = nowM(), o = orb(s, n), age = moonAge(new Date()), left = 12 + o.x * 76, top = 46 - o.y * 32, lit = Math.abs(1 - 2 * age);
-  return `<div class="sky" aria-hidden="true"><img class="v1" src="/journey-valley-dawn.jpg" alt=""><img class="v2" src="/journey-valley-wide.jpg" alt=""><i class="tint"></i><i class="stars"></i><i class="orb ${o.moon ? 'moon' : ''}" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%${o.moon ? `;--sh:${((age < 0.5 ? 1 : -1) * lit * 35).toFixed(1)}px` : ''}"></i><i class="fade"></i></div>`;
+  return `<div class="sky" aria-hidden="true"><img class="v1" src="/world.webp" alt=""><img class="v2" src="/world.webp" alt=""><i class="tint"></i><i class="stars"></i><i class="orb ${o.moon ? 'moon' : ''}" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%${o.moon ? `;--sh:${((age < 0.5 ? 1 : -1) * lit * 35).toFixed(1)}px` : ''}"></i><i class="fade"></i></div>`;
 }
 export const paintSky = (): void => { document.body.dataset.ph = phase(sunOf(today()), nowM()); };
 

@@ -1,6 +1,6 @@
 /* محور: يعمل بلا إنترنت، ويعرض الإشعارات. VER يتغير مع كل بناء. */
 const VER = '__VER__', C = 'mh-' + VER;
-self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(['/', '/icon.svg', '/icon-192.png', '/journey-valley-dawn.jpg', '/journey-valley-wide.jpg', '/valley.webp', '/valley-mask.webp', '/*ASSETS*/'].filter(x => !x.includes('*')))).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(['/', '/icon.svg', '/icon-192.png', '/world.webp', '/world.bin', '/goals.bin', '/*ASSETS*/'].filter(x => !x.includes('*')))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C && x.startsWith('mh-')).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname.endsWith('.mp4')) return;
