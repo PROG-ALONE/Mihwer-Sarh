@@ -1,6 +1,6 @@
 "use strict";
 /* إرسال إشعار واحد: يشفّر الرسالة (RFC 8291) ويوقّعها (VAPID) ثم يسلّمها لخدمة المتصفح.
-   بلا حالة ولا أسرار: مفتاح التوقيع يأتي مع الطلب من قاعدة محور، ولا يُسجَّل شيء هنا. */
+   بلا حالة ولا أسرار: مفتاح التوقيع يأتي مع الطلب من قاعدة نيسب، ولا يُسجَّل شيء هنا. */
 const c = require("node:crypto");
 const HOST = /^([a-z0-9-]+\.)*(googleapis\.com|push\.apple\.com|mozilla\.com|windows\.com)$/;
 const b64 = b => Buffer.from(b).toString("base64url"), un = s => Buffer.from(String(s), "base64url");

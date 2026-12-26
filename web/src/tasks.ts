@@ -67,4 +67,4 @@ export function taskSheet(id: string | null, preset: Partial<Task> = {}): void {
   } });
   s_.el.addEventListener('keydown', e => { const x = e.target as HTMLElement; if (e.key === 'Enter' && x.id === 'ns') { e.preventDefault(); pull(); s_.render(html()); $<HTMLInputElement>('#ns', s_.el)!.focus(); } else if (e.key === 'Enter' && x.id === 'tt') { e.preventDefault(); $<HTMLButtonElement>('[data-a=ok]', s_.el)!.click(); } }); if (isNew) setTimeout(() => $<HTMLInputElement>('#tt', s_.el)?.focus(), 280);
 }
-export { subDone };
+export { subDone, suggest as suggestAt };

@@ -1,4 +1,4 @@
-/** أصوات محور: نغمات خشبية ناعمة تُولَّد على الجهاز، خافتة وقصيرة. تُطفأ من الإعدادات. */
+/** أصوات نيسب: نغمات خشبية ناعمة تُولَّد على الجهاز، خافتة وقصيرة. تُطفأ من الإعدادات. */
 import { pref } from './store.ts';
 export type Snd = 'tap' | 'nav' | 'open' | 'close' | 'tick' | 'pop' | 'add' | 'done' | 'day' | 'rec' | 'recoff' | 'star' | 'err';
 let tape: MediaStreamAudioDestinationNode | null = null;

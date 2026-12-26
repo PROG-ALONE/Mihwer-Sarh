@@ -1,4 +1,4 @@
-/** الرؤية: عجلة السنة. كل هدف حلقة، وكل شهر قطاع، والمؤشر هو اليوم. ومنها اسم محور. */
+/** الرؤية: عجلة السنة. كل هدف حلقة، وكل شهر قطاع، والمؤشر هو اليوم. ومنها اسم نيسب. */
 import { all, del, get, patch, put, snapshot } from './store.ts';
 import type { Goal } from './model.ts';
 import { stepDone } from './act.ts';

@@ -1,10 +1,10 @@
 <div dir="rtl">
 
-# مِحوَر
+# نَيْسَب
 
 يومك طريق، ومهامك وعاداتك وصلاتك محطات عليه. من منصة صَرح.
 
-**الموقع:** https://almihwar.vercel.app · **بلا حساب:** https://almihwar.vercel.app/#demo
+**الموقع:** https://naysab.vercel.app · **بلا حساب:** https://naysab.vercel.app/#demo
 
 | القسم | ماذا يفعل |
 |---|---|

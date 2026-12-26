@@ -1,4 +1,4 @@
-"""مجسمات محور: قطع المشهد ومجسمات الأهداف، بظل الزوايا مخبوزاً في ألوانها. python tools/models.py public"""
+"""مجسمات نيسب: قطع المشهد ومجسمات الأهداف، بظل الزوايا مخبوزاً في ألوانها. python tools/models.py public"""
 import bpy,bmesh,math,sys,json,struct,random
 from mathutils import Vector as V,Matrix
 from mathutils.bvhtree import BVHTree

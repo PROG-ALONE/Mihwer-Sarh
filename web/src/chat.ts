@@ -1,4 +1,4 @@
-/** مساعد محور: محادثة قصيرة وزر صوت. يجيب من بياناتك على الجهاز، ويضيف بعد أن تراجع ما فهمه. */
+/** مساعد نيسب: محادثة قصيرة وزر صوت. يجيب من بياناتك على الجهاز، ويضيف بعد أن تراجع ما فهمه. */
 import { all, get, patch, pref, put, reader, snapshot } from './store.ts';
 import type { Habit } from './model.ts';
 import { best, split, understand, type Ctx, type Intent, type TaskPlan } from './assist.ts';
@@ -18,7 +18,7 @@ import { canListen, listen, type Ear } from './voice.ts';
 type Card = { k: 'task'; x: TaskPlan } | { k: 'buy'; xs: string[] } | { k: 'habit'; h: Habit } | { k: 'goal'; t: string; val?: number; unit?: string } | { k: 'plan'; xs: Array<{ id: string; at: string }> };
 interface Msg { me?: boolean; h: string; card?: Card; used?: string }
 const log: Msg[] = [];
-const ctx = (): Ctx => { const s = sunOf(today()), n = new Date(); return { base: today(), now: n.getHours() * 60 + n.getMinutes(), pray: { f: s.f, d: s.d, a: s.a, m: s.m, i: s.i }, bed: mins(pref().bed || '23:00') }; };
+export const ctx = (): Ctx => { const s = sunOf(today()), n = new Date(); return { base: today(), now: n.getHours() * 60 + n.getMinutes(), pray: { f: s.f, d: s.d, a: s.a, m: s.m, i: s.i }, bed: mins(pref().bed || '23:00') }; };
 const li = (xs: string[]): string => `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>`;
 const pct = (n: number | null): string => (n === null ? L('لا شيء محسوب', 'nothing counted') : `${Math.round(n * 100)}%`);
 const HELP = (): string => `${L('أستطيع أن:', 'I can:')}${li([L('أضيف مهمة بوقتها: «ذكرني أتصل بالطبيب غداً الساعة خمسة ونص»', 'Add a task: “call the doctor tomorrow 5 pm”'), L('أسجل إنجازك: «شربت ثلاثة أكواب» أو «خلصت التقرير»', 'Log: “done report”'), L('أضيف عادة أو هدفاً أو مشتريات', 'Add a habit, goal or shopping'), L('أخبرك بيومك وصلاتك وإنجازك: «ماذا بقي لي اليوم؟»', 'Tell you about your day'), L('أرتّب مهام اليوم في أوقات فارغة: «رتب يومي»', 'Fit today’s tasks into free time: “plan my day”')])}`;
@@ -58,7 +58,7 @@ function reply(raw: string): Msg[] {
       if (i.n && b.h.goal > 1) habitAdd(b.id, t, i.n); else habitFull(b.id, t); const l = reader(b.id)(t)?.v || 0; return { h: `${b.h.e} ${esc(b.t)}: <b>${num(l)}${b.h.goal > 1 ? `/${num(b.h.goal)} ${esc(b.h.unit)}` : ''}</b>${met(b.h, reader(b.id), t) ? L('، اكتملت', ', complete') : ''}` };
     }
     if (i.k === 'move') { const b = best(i.q, all('task').filter(x => !x.d.done), x => x.d.t); if (!b) return { h: L(`لم أجد مهمة باسم «${esc(i.q)}».`, `No task called “${esc(i.q)}”.`) }; const back = snapshot([b.id]), d = i.d || b.d.d || t; if (patch('task', b.id, { d, at: i.at || b.d.at })) toast(L('نُقلت', 'Moved'), back); return { h: L(`نقلت «${esc(b.d.t)}» إلى ${near(d)}${i.at ? ` ${t12(i.at)}` : ''}.`, `Moved “${esc(b.d.t)}” to ${near(d)}.`) }; }
-    return { h: `${L('لم أفهم هذا. أنا مساعد لمحور فقط، ولا أجيب عن أسئلة عامة.', 'I did not get that. I only help with Mihwar.')} ${HELP()}` };
+    return { h: `${L('لم أفهم هذا. أنا مساعد لنيسب فقط، ولا أجيب عن أسئلة عامة.', 'I did not get that. I only help with Naysab.')} ${HELP()}` };
   });
 }
 const chip = (x: string, c = ''): string => `<span ${c ? `style="--c:${c}" class="pc"` : ''}>${x}</span>`;
@@ -68,7 +68,7 @@ function cardHTML(c: Card, i: number, used?: string): string {
   return `<div class="cd2">${body}${used ? `<p class="mut">${used}</p>` : `<div class="cb2">${b('c-ok', c.k === 'goal' ? L('افتح الهدف', 'Open') : c.k === 'plan' ? L('اعتمدها', 'Use these') : L('أضف', 'Add'))}${c.k === 'task' || c.k === 'habit' ? b('c-edit', L('تعديل', 'Edit'), 'ghost') : ''}${b('c-no', L('إلغاء', 'Cancel'), 'ghost')}</div>`}</div>`;
 }
 export function chat(voice = false, first = '', write?: () => void): void {
-  if (!log.length) log.push({ h: L('أنا رفيق، مساعدك في محور. اضغط الميكروفون وقل ما تريد، أو اكتبه.', 'I am Rafiq, your Mihwar assistant. Tap the mic and speak, or type.') });
+  if (!log.length) log.push({ h: L('أنا رفيق، مساعدك في نيسب. اضغط الميكروفون وقل ما تريد، أو اكتبه.', 'I am Rafiq, your Naysab assistant. Tap the mic and speak, or type.') });
   let ear: Ear | null = null;
   const SUG = [L('ماذا بقي لي اليوم؟', 'What is left today?'), L('رتب يومي', 'Plan my day'), L('كم نسبة إنجازي؟', 'How am I doing?'), L('متى الصلاة القادمة؟', 'When is the next prayer?')];
   const list = (): string => log.map((m, i) => `<div class="ms1 ${m.me ? 'me' : ''}">${m.h}${m.card ? cardHTML(m.card, i, m.used) : ''}</div>`).join('');
