@@ -3,7 +3,7 @@
 [data-theme=dark]{--ink:#eef3f4;--mut:#9fb0b8;--bg:#0f191f;--card:#18252c;--line:#273840;--ac:#4fb4bf;--ac2:#4fb4bf;--on:#07161a;--bad:#ff8a7c;--fill:42%;--mix:#0f191f;--sh:none;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg);scroll-padding-top:70px}
-body{margin:0;font:400 15px/1.6 'Readex Pro Variable','Readex Pro',system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh;overflow-x:hidden;-webkit-text-size-adjust:100%}
+body{margin:0;font:400 15px/1.6 'Readex Pro Variable','Readex Pro',system-ui,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh;overflow-x:hidden;-webkit-text-size-adjust:100%}
 body.lock{overflow:hidden}
 h1,h2,h3,p,ul,ol,dl{margin:0;padding:0}ul,ol{list-style:none}
 button,input,select,textarea{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
