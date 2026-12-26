@@ -50,32 +50,33 @@ with P() as p:
     cap(L('ابدأ بثلاث عادات تكفيك','Start with three habits')); wait(1); tap('.sh [data-a=h][data-v="0:2"]',s='pop',hold=.4); tap('.sh [data-a=done]',s='add',hold=.2); g.wait_for_timeout(1800); hide(); wait(1.2)
     cap(L('هذا يومك: طريق من الفجر إلى الليل، بسماء مدينتك','Your day is a road, from dawn to night')); wait(1.6); scroll(560,3.2); scroll(1080,3.2); wait(.4); scroll(0,1.6)
     cap(L('التاريخان في الأعلى، ونسبة يومك ونقاطك','Both dates on top, with your percent and points')); wait(2)
-    cap(L('أنجزت؟ اضغط المحطة فيضيء الطريق','Done? Tap the stop and the road lights up')); tap('.st.pray .dot',0,'done',1.6)
-    cap(L('أذكار الصباح والمساء بنصها ومصدرها','Adhkar with their text and source')); tap('.st.deen .lb',0,'open',.2); g.clock.run_for(900); wait(.9)
-    for i in (0,1): tap('.dk',i,'pop',.25)
-    tap('.dk-f .btn',s='done',hold=.8); hide()
+    cap(L('أنجزت؟ اضغط المحطة فيضيء الطريق','Done? Tap the stop and the road lights up')); tap('.st.pray .dot',0,'done',2)
+    cap(L('عبادتي: تبدأ بالصلوات، ثم السنن، ثم الأذكار، خطوة خطوة','Worship grows step by step: prayers, sunnah, then adhkar')); g.evaluate('scrollTo(0,0)'); fr(4); tap('[data-a=worship]',s='open',hold=2.2); tap('.ldr [data-a=up][data-v=raw]',s='pop',hold=.9); g.keyboard.press('Escape'); snd('close'); wait(.7)
+    cap(L('سجّل الفرض، ثم اختر كم صليت من السنن','Log the fard, then choose the sunnah you prayed')); tap('.st.pray .dot',1,'done',1.1); g.wait_for_selector('.slh'); wait(.4); tap('.slh [data-k=r2][data-v="4"]',s='pop',hold=.4); tap('.slh [data-k=r3][data-v="2"]',s='pop',hold=.8); tap('.slh [data-a=ok]',s='done',hold=1); hide(); g.evaluate('scrollTo(0,0)')
     cap(L('رفيق مساعدك: اكتب له كما تتكلم','Rafiq helps: write the way you speak')); tap('#fab',s='open',hold=.7); tap('#ci'); typ('#ci',L('ذكرني أتصل بالطبيب اليوم الساعة 6 مساء','remind me to call the doctor today at 6 pm')); g.keyboard.press('Enter'); snd('pop'); wait(1.5); tap('.cd2 [data-a=c-ok]',s='add',hold=.8); g.keyboard.press('Escape'); snd('close'); wait(.5)
     cap(L('واضغط رفيق مطولاً: سجّل بصوتك أو اكتب','Hold Rafiq: say it or write it')); x,y=at('#fab'); move(x,y); fg(.75); g.mouse.move(x,y); g.mouse.down(); fr(12); g.mouse.up(); snd('open'); fg(1); wait(1.7); g.keyboard.press('Escape'); fr(4)
     cap(L('المهام: اكتب المهمة ووقتها في سطر واحد','Tasks: type the task and its time on one line')); tap('#nav [data-v=tasks]',s='nav',hold=.5); tap('.quick input'); typ('.quick input',L('مراجعة الدرس 9 م','Review the lesson 9 pm')); g.keyboard.press('Enter'); snd('add'); wait(1); cap(L('اسحب الشريط لتنجزها','Swipe the bar to finish it')); swipe('.bar[data-id]',-210 if A else 210,1); wait(1.2)
     cap(L('العادات: كل سحبة كوب أو صفحة','Habits: each swipe adds a cup or a page')); tap('#nav [data-v=habits]',s='nav',hold=.6)
     for _ in range(3): swipe('.bar.h',-150 if A else 150,0); wait(.35)
-    wait(.6); cap(L('الرؤية: كل هدف رسمة من نجوم','Vision: every goal is a figure of stars')); tap('#nav [data-v=vision]',s='nav',hold=.6); tap('[data-a=v-new]',s='open',hold=.7); tap('.sh .opts [data-v="0"]',s='pop',hold=.6); tap('.sh.form [data-a=ok]',s='add',hold=.9); hide(); g.evaluate('scrollTo(0,0)'); wait(1); 
+    wait(.6); cap(L('الرؤية: كل هدف مجسم يكتمل أمامك','Vision: every goal is a 3D model that builds up')); tap('#nav [data-v=vision]',s='nav',hold=.6); tap('[data-a=v-new]',s='open',hold=.7); tap('.sh .opts [data-v="0"]',s='pop',hold=.6); tap('.sh.form [data-a=ok]',s='add',hold=.9); hide(); g.evaluate('scrollTo(0,0)'); wait(1); 
     g.evaluate("scrollTo(0,0)"); uid=sql(f"select id from auth.users where email='{MAIL}'"); g.wait_for_timeout(600); g.clock.run_for(2000); g.wait_for_timeout(600)
     # تسعة أيام من الاستعمال
     for k in range(1,9):
-        d=START+D.timedelta(k); ms=lambda dd,h,m=0:int(D.datetime(dd.year,dd.month,dd.day,h,m,tzinfo=D.timezone(D.timedelta(hours=3))).timestamp()*1000); it=[(f's:{d}','sleep',{'d':str(d),'bed':ms(d-D.timedelta(1),23,(k*7)%30),'wake':ms(d,6,20+(k*5)%25),'nap':[0,20][k%2]}),(f'p:{d}','pray',{'d':str(d),'x':{x:ms(d,12) for x in ['f','d','a','m','i','am','witr'][:7 if k%3 else 5]}})]+[(f'gt{k}{j}','task',{'t':L('مهمة','Task'),'d':str(d),'p':0,'o':1,'done':ms(d,9+j)}) for j in range(3)]
+        d=START+D.timedelta(k); ms=lambda dd,h,m=0:int(D.datetime(dd.year,dd.month,dd.day,h,m,tzinfo=D.timezone(D.timedelta(hours=3))).timestamp()*1000); it=[(f's:{d}','sleep',{'d':str(d),'bed':ms(d-D.timedelta(1),23,(k*7)%30),'wake':ms(d,6,20+(k*5)%25),'nap':[0,20][k%2]}),(f'p:{d}','pray',{'d':str(d),'x':{x:ms(d,12) for x in ['f','d','a','m','i','am','pm'][:7 if k%3 else 5]}|{'r1':2,'r2':4,'r3':2,'r4':2,'r5':2}})]+[(f'gt{k}{j}','task',{'t':L('مهمة','Task'),'d':str(d),'p':0,'o':1,'done':ms(d,9+j)}) for j in range(3)]
         gid=[x.split('|') for x in sql(f"select id,data->>'goal' from mh.items where user_id='{uid}' and kind='habit'").split('\n')]
         for h,q in gid: it.append((f'l:{h}:{d}','log',{'h':h,'d':str(d),'v':float(q) if k!=3 else 1,'at':ms(d,10)}))
         for i,kd,x in it: sql(f"insert into mh.items(user_id,id,kind,data,mtime,rev) values('{uid}','{i}','{kd}','{json.dumps(x,ensure_ascii=False)}',{ms(d,20)},nextval('mh.rev')) on conflict do nothing")
     goal=sql(f"select id from mh.items where user_id='{uid}' and kind='goal' limit 1")
     if goal:
         for k in range(1,8): d=START+D.timedelta(k); sql(f"insert into mh.items(user_id,id,kind,data,mtime,rev) values('{uid}','l:{goal}:{d}','log','{json.dumps({'h':goal,'d':str(d),'v':1})}',5,nextval('mh.rev')) on conflict do nothing")
-    cap(L('وبعد أيام تكتمل النجوم خطوة بعد خطوة','Days later, star by star, it fills in')); g.clock.fast_forward(int(((TODAY-START).days*24-7.4)*3600*1000)); g.evaluate("dispatchEvent(new Event('online'))"); g.wait_for_timeout(1200); g.clock.run_for(600); g.wait_for_timeout(500); g.clock.run_for(300); wait(2.6)
+    cap(L('وبعد أيام يكبر مع كل خطوة','Days later it grows with every step')); g.clock.fast_forward(int(((TODAY-START).days*24-7.4)*3600*1000)); g.evaluate("dispatchEvent(new Event('online'))"); g.wait_for_timeout(1200); g.clock.run_for(600); g.wait_for_timeout(500); g.clock.run_for(300); wait(2.6)
     g.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(300); g.clock.run_for(500)
-    cap(L('كل صباح سؤال واحد: نومك وقيلولتك','Each morning, one question: your sleep and nap')); wait(1.2)
-    if g.locator('.sh #mb').count(): tap('.sh [data-a=np][data-v="20"]',s='pop',hold=.5); tap('.sh [data-a=ok]',s='done',hold=.6)
-    tap('#nav [data-v=path]',s='nav',hold=.2); g.wait_for_timeout(500); wait(1)
-    for i in range(1): tap('.st.pray:not(.done) .dot',0,'done',.8)
+    if g.locator('.sh').count(): cap(L('بعد أسبوع من المحافظة تُفتح لك درجة جديدة','After a week of keeping it, a new step opens')); wait(3); g.keyboard.press('Escape'); snd('close'); wait(.6)
+    cap(L('ولكل هدف قصة تشاهدها وتنزلها فيديو','Each goal has a story you can watch and download as video')); tap('.nsky-g button',s='open',hold=.8); tap('[data-a=story]',s='open',hold=.1); hide(); g.wait_for_selector('#story'); wait(7.5); tap('.sty-x',s='close',hold=.3); g.keyboard.press('Escape'); wait(.4)
+    cap(L('آخر الطريق بطاقة نومك وقيلولتك','At the end of the road: your sleep and nap')); tap('#nav [data-v=path]',s='nav',hold=.2); hide(); g.wait_for_timeout(500); wait(.8); y=g.evaluate("document.querySelector('#slc').getBoundingClientRect().top+scrollY-240"); scroll(y,2.6); tap('[data-a=sc-n][data-v="20"]',s='pop',hold=.4); tap('[data-a=sc-ok]',s='done',hold=1.2); hide(); scroll(0,1.2)
+    cap(L('سجلّ عبادتك: صلواتك وسننك وأيامك','Your record: prayers, sunnah and days')); tap('[data-a=worship]',s='open',hold=1.2); hide()
+    for i in range(1,45): g.evaluate(f"document.querySelector('.wsh .sh-b').scrollTop={i*16}"); fr()
+    wait(1.4); g.keyboard.press('Escape'); snd('close'); wait(.5)
     cap(L('الصدارة: نقاطك بين الناس، بلا تفاصيلك','Board: your points, never your details')); tap('#nav [data-v=board]',s='nav',hold=.4); g.wait_for_timeout(500); wait(.8); tap('.joinb .btn',s='open',hold=.5); tap('#bn'); typ('#bn',L('حيدر','Adam')); tap('.sh [data-a=ok]',s='add',hold=.1); g.wait_for_timeout(1200); g.clock.run_for(300); g.wait_for_timeout(500); hide(); wait(1); scroll(330,1.4); wait(1.2); g.evaluate('scrollTo(0,0)')
     cap(L('المختبر: نمط النوم الأنسب لك، وتقاريرك وتصديرها','Lab: your best sleep rhythm, reports and export')); tap('[data-a=settings]',s='open',hold=.6); tap('.sh [data-a=lab]',s='open',hold=1.8); q=g.locator('.labs .sh-b'); 
     for i in range(1,37): g.evaluate(f"document.querySelector('.labs .sh-b, .labs section').scrollTop={i*15};[...document.querySelectorAll('.labs *')].forEach(e=>{{if(e.scrollHeight>e.clientHeight+80&&getComputedStyle(e).overflowY!='visible')e.scrollTop={i*15}}})"); fr()

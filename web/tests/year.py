@@ -124,7 +124,7 @@ def heavy(b):
                     g.click(f'.sub:has-text("{k}") [data-a=s-ok]'); g.clock.run_for(40); d,n,a=subs[k]; q=d.year*12+d.month-1+n; y,mm=divmod(q,12); last=(D.date(y+(mm==11),(mm+1)%12+1,1)-D.timedelta(1)).day; subs[k][0]=D.date(y,mm+1,min(a,last)); ren[k]+=1; e=subs[k][0]; s=g.locator(f'.sub:has-text("{k}") .sub-d').inner_text(); n=(e-t).days; ok(f'{t} {k} القادم',(f'{e.day} {MON[e.month-1]}' in s) or n<7,(s,e))
         if R.random()<.25:
             go(g,'path'); n=R.randint(1,5)
-            for _ in range(n): g.click('.st.pray:not(.done) .dot >> nth=0'); g.clock.run_for(30)
+            for _ in range(n): g.click('.st.pray:not(.done) .dot >> nth=0'); g.clock.run_for(520); (dismiss(g) if g.locator('.slh').count() else 0)
             pr[str(t)]=n; ok(f'{t} صلوات',g.locator('.st.pray.done').count()==n)
         if (t+D.timedelta(1)).day==1 or i==DAYS-1:
             dismiss(g); compare(g,hs,t,str(t)); go(g,'path'); g.click('[data-a=cal]'); g.click('.sh [data-a=per][data-v=month]'); g.clock.run_for(40)
