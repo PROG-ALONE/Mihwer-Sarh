@@ -116,4 +116,16 @@ def neon():
 def cafe():
     for x,y in((-14,-6),(14,6)): cyl((x,y,0),.8,.8,11,'#6b5140',seg=6,bev=0); cyl((x,y,11),8,8,1.2,'#f4efe2',seg=12,bev=0); cyl((x,y,12),.7,.7,20,'#6b5140',seg=6,bev=0); cyl((x,y,31),16,.6,7,'#2f8f6f' if x<0 else '#e8674f',seg=10,bev=0)
     for x,y in((-24,-8),(-4,-6),(5,8),(24,6)): box((x,y,6),(6,6,1.4),'#9a7046',bev=.2); box((x+(2.8 if x>0 else -2.8),y,10),(1,6,8),'#9a7046',bev=.2)
+# نسخة خفيفة من كل عمارة للبعيد: الصناديق والنوافذ نفسها بلا حواف ولا تفاصيل
+import types
+def lite(name,f):
+    def g():
+        G=globals(); keep={k:G[k] for k in('box','cyl','ball','awn')}
+        G['box']=lambda c,s,col,bev=0,flag=255,rot=None,**k: keep['box'](c,s,col,0,flag,rot) if max(s)>30 and min(s)>1.9 or flag==96 else None
+        G['cyl']=G['ball']=lambda *a,**k:None; G['awn']=lambda x,y,z,w,dp,cols,side='f',n=6: keep['awn'](x,y,z,w,dp,cols[:1]*2,side,1)
+        try: f()
+        finally: G.update(keep)
+    M[name+'_l']=g
+for n in [k for k in M if k.startswith(('shop','block','tower'))]:
+    f=M[n]; M[n]=(lambda f,n: lambda: (R.seed(n),f()))(f,n); lite(n,M[n])
 pack(list(M),OUT+'/city.bin')
